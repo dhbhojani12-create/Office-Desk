@@ -215,6 +215,15 @@ dialog::backdrop{background:rgba(6,12,16,.55)}
 #people-results{scroll-margin-top:18px}
 #people-notice{font-size:13px}
 #people-file[hidden]{display:none}
+.scan{border-top:3px solid var(--accent)}
+.scan .tools,.scan details,.scan textarea,.scan p{margin:10px 0}
+.scan summary{cursor:pointer;color:var(--accent);font-weight:500;overflow-wrap:anywhere}
+.scan .head h2{margin:0}
+.scan-item{border-top:1px solid var(--line);padding-top:10px}
+.scan-item .form{margin-top:10px}
+#scan-canvas{display:block;max-width:100%;height:auto;border-radius:6px}
+#scan-status{color:var(--accent);font-weight:500}
+.scan [hidden]{display:none!important}
 /* Overview and compact pipeline */
 :root{--r:12px}
 .head h1{font-size:27px;letter-spacing:-.035em}
@@ -525,6 +534,7 @@ function renderShell(){
 function render(force){
   renderShell();
   const main=$("#main"),r=route();
+  if(mounted==="finder"&&scanBusy&&(r!=="finder"||force)){stopScan();scanMessage="Recognition stopped when the view changed. Rebuild from completed text or select images again."}
   if(!S.ready){
     main.innerHTML='<div class="panel"><h2>Loading your workspace</h2><p class="muted">'+(S.slow?"Your saved entries are taking longer than usual to load. Keep this page open, they will appear when the connection answers.":"Reading your saved entries.")+"</p></div>";
     mounted=null;return;
@@ -534,7 +544,7 @@ function render(force){
   const banner=S.sampleMode&&r!=="finder"?'<div class="banner"><span>These are sample entries so you can see how the tools work. They disappear when you save your first real one.</span><button class="btn small" data-clear>Clear samples and start</button></div>':"";
   main.innerHTML=banner+VIEWS[r]();
   mounted=r;
-  if(r==="finder")updateFinder();
+  if(r==="finder"){updateFinder();scanReview()}
   const board=$(".board");
   if(board&&sc)board.scrollLeft=sc;
 }
@@ -686,7 +696,8 @@ function readPeopleCSV(text){
 }
 function peoplePool(){
   const saved=new Set(S.contacts.map(personKey).filter(Boolean));
-  return S.contacts.concat(importedPeople.filter(p=>!saved.has(personKey(p))));
+  const known=new Set(S.contacts.map(scanKey));
+  return S.contacts.concat(importedPeople.filter(p=>!saved.has(personKey(p))&&(p.source!=="Screenshot"||!known.has(scanKey(p)))));
 }
 function peopleFilter(f){
   const preset=ROLE_PRESETS.find(r=>r.id===f.role)||ROLE_PRESETS[0];
@@ -705,6 +716,185 @@ function peopleFilter(f){
     return !f.certs.length||(f.mode==="all"?f.certs.every(has):f.certs.some(has));
   };
 }
+// Screenshot importer. Only reviewed rows enter the temporary people directory.
+let scanRows=[],scanText="",scanRun=0,scanBusy=false,scanWorker=null,scanMessage="";
+const scanFields={name:"Name",title:"Job profile",company:"Company",city:"City",certs:"Certifications",history:"Work history",mutual:"Mutual connections",industry:"Industry",degree:"Degree"};
+function readProfiles(text){
+  const rows=[];
+  let block;
+  for(const raw of text.split(/\r?\n/)){
+    const line=raw.trim().replace(/\s+(?:Connect|Message|Follow)\s*$/i,"");
+    if(line==="--- END IMAGE ---"){block=null;continue}
+    if(!line)continue;
+    const heading=line.match(/^(.*?)\b(1st|2nd|3rd\+?)\s*[^\p{L}\d]*$/iu);
+    if(heading){
+      const name=heading[1].replace(/[\s·•«»=—–\-.:]+$/g,"").replace(/\s+(?:\[f\w*|\[?in\]?|\[i\w*)$/i,"").replace(/^[^\p{L}]+/u,"").trim();
+      if(name.length>80||!name||/\b(1st|2nd|people|filters)\b/i.test(name)){block=null;continue}
+      block={name,degree:heading[2],lines:[]};rows.push(block);
+    }else if(block&&block.lines.length<15&&!/^(connect|message|follow)$/i.test(line))block.lines.push(line);
+  }
+  return rows.map(({name,degree,lines})=>{
+    const headline=lines[0]||"";
+    const current=lines.find(s=>/^current:/i.test(s))?.replace(/^current:\s*/i,"")||"";
+    const past=lines.find(s=>/^past:/i.test(s))?.replace(/^past:\s*/i,"");
+    const cityLine=lines.slice(1).find(s=>!/[|:]|mutual connection/i.test(s)&&/^[^,]{2,45},\s*[^,]{2,45}(,\s*[^,]{2,45})?$|metropolitan (region|area)$/i.test(s)&&!/[.!]$/.test(s));
+    const city=cityLine&&!/^[a-z]{1,2}\s/.test(cityLine)?cityLine.split(",")[0].trim():"";
+    const mutual=(lines.find(s=>/mutual connection/i.test(s))||"").replace(/^.*?(?=CA [A-Z])/,"").replace(/^[^\p{L}\d]+/u,"").replace(/\s+(?:is a |are )?mutual connections?.*$/i,"");
+    const history=[...headline.matchAll(/\bex[-– ]+([^|;]+)/ig)].map(m=>m[1].trim());
+    if(past)history.push(past);
+    const first=headline.split("|")[0].trim();
+    const parts=first.split(/\s+(?:at|[-–—@])\s+|,\s+/i);
+    const company=parts[1]||current.split(/\s+at\s+/i)[1]||"";
+    const certs=Object.keys(CERT_TERMS).filter(k=>[k,...CERT_TERMS[k]].some(t=>containsWords(name+" "+headline,t))).join(", ");
+    return {name,degree,title:parts[0],company,city,certs,history:history.join("; "),mutual,industry:"",source:"Screenshot",selected:true};
+  });
+}
+const scanKey=p=>[p.name,p.title,p.company,p.city].map(words).join("|");
+function scanPanel(){
+  return `<section class="panel scan"><div class="head"><h2>Import screenshots</h2><span class="badge info">On this device</span></div>
+  <p class="rs">Choose one or more English people results screenshots. Use the same layout in each batch. Images are processed in this tab. The OCR engine and English model download on first use.</p>
+  <div class="tools"><button id="pick-scan" class="btn primary">Choose screenshots</button><input id="scan-files" type="file" accept="image/png,image/jpeg,image/webp" multiple hidden>
+  <button class="btn" id="reset-scan">Clear review</button></div>
+  <div id="scan-preview" hidden><p id="scan-count"></p><canvas id="scan-canvas"></canvas>
+  <div class="tools"><label>Left <input id="scan-left" type="range" min="0" max="95" step=".1" value="0"></label>
+  <label>Right <input id="scan-right" type="range" min="5" max="100" step=".1" value="100"></label>
+  <button class="btn small" id="scan-column">Desktop results column</button><button class="btn small" id="scan-full">Full width</button></div>
+  <p class="rs">Keep the names, degree markers and profile text inside the highlighted area. The same crop applies to every image.</p>
+  <button class="btn primary" id="run-scan">Read screenshots</button></div>
+  <p role="status" id="scan-status">${esc(scanMessage)}</p>
+  <button id="stop-scan" class="btn" ${scanBusy?"":"hidden"}>Stop</button>
+  <details><summary>Review recognized text or paste results</summary>
+  <textarea id="scan-text" aria-label="Recognized text" rows="8" placeholder="Name · 2nd&#10;Job title at Company&#10;City, Country">${esc(scanText)}</textarea>
+  <button id="parse-scan" class="btn small">Rebuild review from text</button></details>
+  <div id="scan-review"></div></section>`;
+}
+function scanStatus(s){
+  scanMessage=s;const el=$("#scan-status");if(el)el.textContent=s;
+}
+function scanReview(){
+  const el=$("#scan-review");if(!el)return;
+  const saved=new Set(peoplePool().map(scanKey));
+  el.innerHTML=(scanRows.length?'<p>Check each field. Matching records already in your directory start unchecked. Only selected rows enter this tab.</p>':'')+
+  scanRows.map((p,i)=>`<details class="scan-item"><summary>${esc(p.name||"New person")} · ${esc(p.company||p.title||"Review")} ${saved.has(scanKey(p))?" · possible duplicate":""}</summary>
+    <div class="form">${Object.entries(scanFields).map(([k,l])=>`<label class="f">${l}<input type="text" data-row="${i}" data-field="${k}" value="${esc(p[k])}"></label>`).join("")}</div></details>
+    <label><input type="checkbox" data-row="${i}" data-field="selected" ${p.selected?"checked":""}> Include row ${i+1}</label>`).join("")+
+  '<div class="tools"><button class="btn small" id="add-scan">+ Add missing person</button>'+(scanRows.length?'<button class="btn primary" id="accept-scan">Import selected into this tab</button>':'')+'</div>';
+}
+function rebuildScan(){
+  const seen=new Set(peoplePool().map(scanKey));
+  scanRows=readProfiles(scanText);
+  for(const p of scanRows){p.selected=!seen.has(scanKey(p));seen.add(scanKey(p))}
+  scanStatus(scanRows.length?scanRows.length+" rows to review. Expand a name to edit.":"No degree markers detected. Adjust the crop or edit the text to include a name followed by 1st, 2nd or 3rd.");
+  scanReview();
+}
+function stopScan(){
+  scanRun++;scanBusy=false;
+  if(scanWorker)scanWorker.terminate().catch(()=>{});
+  scanWorker=null;
+  if($("#stop-scan"))$("#stop-scan").hidden=true;
+}
+function clearScan(){
+  stopScan();scanRows=[];scanText="";scanMessage="";
+}
+function cropBounds(){
+  const l=Number($("#scan-left").value),r=Number($("#scan-right").value);
+  return [Math.min(l,r-5)/100,r/100];
+}
+async function previewScan(){
+  const file=$("#scan-files").files[0],canvas=$("#scan-canvas");
+  if(!file)return;
+  try{
+    const img=await createImageBitmap(file);
+    canvas.width=800;canvas.height=Math.min(350,Math.ceil(800*img.height/img.width));
+    const ctx=canvas.getContext("2d"),[l,r]=cropBounds();
+    ctx.drawImage(img,0,0,img.width,img.width*canvas.height/800,0,0,800,canvas.height);img.close();
+    ctx.fillStyle="rgba(8,20,34,.67)";ctx.fillRect(0,0,l*800,canvas.height);ctx.fillRect(r*800,0,800,canvas.height);
+    ctx.strokeStyle="#10b996";ctx.lineWidth=4;ctx.strokeRect(l*800,0,(r-l)*800,canvas.height);
+    $("#scan-count").textContent=$("#scan-files").files.length+" selected · preview of first image";
+    $("#scan-preview").hidden=false;
+  }catch{scanStatus("Cannot preview this file. Choose PNG, JPEG or WebP.")}
+}
+async function runScan(){
+  const files=Array.from($("#scan-files").files);
+  if(scanBusy||!files.length)return;
+  if((scanText||scanRows.length)&&!confirm("Replace the current screenshot review?"))return;
+  clearScan();scanBusy=true;const ticket=scanRun,[l,r]=cropBounds();
+  const active=()=>ticket===scanRun;
+  $("#stop-scan").hidden=false;$("#scan-text").value="";scanReview();
+  scanStatus("Loading English text recognition…");
+  let failed=0;
+  try{
+    if(!window.Tesseract)await new Promise((ok,no)=>{
+      const s=document.createElement("script");s.src="https://cdn.jsdelivr.net/npm/tesseract.js@6.0.1/dist/tesseract.min.js";
+      s.onload=ok;s.onerror=no;document.head.appendChild(s);
+    });
+    if(!active())return;
+    const worker=await window.Tesseract.createWorker("eng",1);
+    if(!active()){await worker.terminate();return}
+    scanWorker=worker;
+    await worker.setParameters({tessedit_pageseg_mode:"6"});
+    for(const [index,file] of files.entries()){
+      if(!active())return;
+      let img;
+      try{
+        img=await createImageBitmap(file);
+        const width=Math.floor(img.width*(r-l)),scale=Math.min(2,2400/width);
+        const step=Math.floor(3200/scale);
+        for(let y=0;y<img.height;y+=step){
+          if(!active())return;
+          scanStatus("Reading "+(index+1)+" of "+files.length+" · section "+(1+Math.floor(y/step))+" of "+Math.ceil(img.height/step));
+          const height=Math.min(step+Math.floor(160/scale),img.height-y);
+          const canvas=document.createElement("canvas");canvas.width=Math.round(width*scale);canvas.height=Math.round(height*scale);
+          const ctx=canvas.getContext("2d");ctx.fillStyle="white";ctx.fillRect(0,0,canvas.width,canvas.height);
+          ctx.filter="grayscale(1)";ctx.drawImage(img,Math.round(l*img.width),y,width,height,0,0,canvas.width,canvas.height);
+          const result=await worker.recognize(canvas);canvas.width=0;
+          if(!active())return;
+          const lines=result.data.text.trim().split("\n");
+          if(y){
+            const prior=scanText.trimEnd().split("\n");
+            for(let n=Math.min(12,lines.length,prior.length);n>0;n--){
+              if(words(prior.slice(-n).join(" "))===words(lines.slice(0,n).join(" "))){lines.splice(0,n);break}
+            }
+          }
+          scanText+=lines.join("\n")+"\n";
+        }
+        scanText+="\n--- END IMAGE ---\n";
+      }catch{failed++}finally{img?.close()}
+    }
+    if(!active())return;
+    $("#scan-text").value=scanText;rebuildScan();
+    if(failed)scanStatus(scanMessage+" "+failed+" image(s) could not be read completely.");
+  }catch{if(active())scanStatus("Could not start OCR. Check your internet connection or paste the result text below.")}
+  finally{if(active())stopScan()}
+}
+function scanClick(t){
+  const id=t.id;
+  if(id==="stop-scan"){stopScan();$("#scan-text").value=scanText;rebuildScan();scanStatus("Stopped. Completed text is available for review.");return}
+  if(id==="reset-scan"){if((scanText||scanRows.length)&&!confirm("Discard the screenshot review?"))return;clearScan();render(true);return}
+  if(scanBusy){if(id)scanStatus("Stop recognition before editing the batch.");return}
+  if(id==="pick-scan"){$("#scan-files").click();return}
+  if(id==="scan-column"||id==="scan-full"){
+    $("#scan-left").value=id==="scan-column"?23.5:0;
+    $("#scan-right").value=id==="scan-column"?55.3:100;previewScan();
+  }
+  if(id==="run-scan")runScan();
+  if(id==="parse-scan"){scanText=$("#scan-text").value;rebuildScan()}
+  if(id==="add-scan"){
+    scanRows.push({name:"",source:"Screenshot",selected:true});scanReview();
+    const last=$$(".scan-item").at(-1);last.open=true;$("input",last).focus();
+  }
+  if(id==="accept-scan"){
+    const take=scanRows.filter(p=>p.selected);
+    if(!take.length||take.some(p=>!p.name.trim())){scanStatus("Select at least one profile and fill each selected name.");return}
+    for(const p of take){
+      const {selected,degree,...person}=p;
+      person.notes=degree?"Connection degree: "+degree:"";importedPeople.push(person);
+    }
+    clearScan();Object.assign(UI.finder,{personText:"",role:"",ind:"",loc:"",certs:[],custom:"",co:"",ex:"",locKw:false});
+    render(true);$("#people-results").scrollIntoView();toast(take.length+" imported. Use Save to Network to keep a contact.");
+  }
+}
+
 function peoplePanel(){
   return `<section class="panel directory">
     <div class="head"><h2>People in my network</h2><button class="btn small" data-add="contacts">+ Add contact</button></div>
@@ -726,9 +916,10 @@ function personCard(p,i){
   const fields=[["Company",p.company],["City",p.city],["Industry",p.industry],["Certifications",p.certs],
     ["Work history",p.history],["Mutual connections",p.mutual]];
   return `<article class="person">
-    <div class="head"><strong>${esc(p.name)}</strong><span class="badge">${p.id?"Saved":"CSV"}</span></div>
+    <div class="head"><strong>${esc(p.name)}</strong><span class="badge">${p.id?"Saved":p.source==="Screenshot"?"Screenshot":"CSV"}</span></div>
     <p>${esc(p.title||"Job profile unavailable")}</p>
     <dl>${fields.map(([k,v])=>'<div><dt>'+k+'</dt><dd>'+(v?esc(v):'<span class="rs">Unknown</span>')+'</dd></div>').join("")}</dl>
+    ${p.source==="Screenshot"&&p.notes?'<p class="rs">'+esc(p.notes)+'</p>':""}
     <div class="tools">${p.id?'<button class="btn small" data-open="contacts:'+esc(p.id)+'">Edit contact</button>':'<button class="btn small" data-person="'+i+'">Save to Network</button>'}
     ${url?'<a class="btn small" target="_blank" rel="noopener noreferrer" href="'+esc(url)+'">View LinkedIn ↗</a>':""}</div></article>`;
 }
@@ -740,7 +931,7 @@ function drawPeople(){
   shownPeople=matches.slice(offset,offset+pageSize);
   const note=pool.length?"No matches. Clear filters to see everyone. Your file may lack details such as city or qualifications.":"Open a CSV or add a contact to begin. Sample contacts are excluded.";
   $("#people-results").innerHTML=`<div class="tools"><b role="status">${matches.length} of ${pool.length} people</b>
-    ${importedPeople.length?'<button class="btn small" id="forget-people">Unload CSV</button>':""}</div>
+    ${importedPeople.length?'<button class="btn small" id="forget-people">Unload imports</button>':""}</div>
     ${shownPeople.map(personCard).join("")||'<p class="empty">'+note+'</p>'}
     ${matches.length>pageSize?'<div class="tools"><button class="btn small" data-pager="-1" '+(!offset?"disabled":"")+'>Previous</button><span>Page '+(peoplePage+1)+' of '+Math.ceil(matches.length/pageSize)+'</span><button class="btn small" data-pager="1" '+(offset+pageSize>=matches.length?"disabled":"")+'>Next</button></div>':""}`;
 }
@@ -755,7 +946,7 @@ async function loadPeople(input){
     if(file.size>10000000)throw Error("Choose a CSV smaller than 10 MB.");
     const text=await file.text();
     if(ticket!==peopleRevision||!notice.isConnected)return;
-    importedPeople=readPeopleCSV(text);peoplePage=0;
+    const csv=readPeopleCSV(text);importedPeople=importedPeople.filter(p=>p.source==="Screenshot").concat(csv);peoplePage=0;
     notice.textContent=importedPeople.length+" profiles loaded in this tab.";
     drawPeople();
   }catch(err){notice.textContent=err.message}
@@ -764,7 +955,7 @@ async function loadPeople(input){
 function viewFinder(){
   const f=UI.finder;
   return head("Jobs & people","Filter your network here or open job listings on external sites.")+
-  searchShelf()+
+  scanPanel()+searchShelf()+
   '<div class="finder"><section class="panel"><h2>Who are you looking for?</h2><div class="form">'+
   '<label class="f">Role<select id="fq-role">'+ROLE_PRESETS.map(r=>'<option value="'+r.id+'"'+(r.id===f.role?" selected":"")+">"+r.name+"</option>").join("")+"</select></label>"+
   '<label class="f">Industry<select id="fq-ind">'+Object.entries(INDUSTRIES).map(([k,v])=>'<option value="'+k+'"'+(k===f.ind?" selected":"")+">"+esc(v[0])+"</option>").join("")+"</select></label>"+
@@ -897,7 +1088,7 @@ const FIELDS={
     {k:"city",l:"City"},{k:"industry",l:"Industry"},
     {k:"history",l:"Work history",t:"textarea",wide:1},
     {k:"mutual",l:"Mutual connections",wide:1},
-    {k:"source",l:"How you found them",t:"select",o:["LinkedIn search","CSV import","Alumni","Referral","Event","Other"].map(x=>[x,x])},
+    {k:"source",l:"How you found them",t:"select",o:["LinkedIn search","Screenshot","CSV import","Alumni","Referral","Event","Other"].map(x=>[x,x])},
     {k:"status",l:"Status",t:"select",o:["To contact","Messaged","Replied","Call done","Referred"].map(x=>[x,x])},
     {k:"followUp",l:"Follow-up date",t:"date"},
     {k:"notes",l:"Notes",t:"textarea",wide:1}],
@@ -962,6 +1153,7 @@ async function moveJob(id,stage){
 /* ---------- events ---------- */
 document.addEventListener("click",async e=>{
   const t=e.target;
+  if(t.closest(".scan")){scanClick(t);return}
   if(t.id==="choose-people"){$("#people-file").click();return}
   if(t.id==="forget-people"){unloadPeople();$("#people-notice").textContent="";drawPeople();return}
   if(t.id==="people-clear"){
@@ -1005,15 +1197,23 @@ document.addEventListener("click",async e=>{
 });
 document.addEventListener("submit",e=>{if(e.target.id==="ed-form"){e.preventDefault();submitEditor()}});
 document.addEventListener("change",e=>{
+  if(e.target.id==="scan-files"){previewScan();return}
   if(e.target.id==="people-file"){loadPeople(e.target);return}
   if(e.target.id==="pl-stage"){UI.stage=e.target.value;$("#results").innerHTML=resultsHTML();return}
   const mv=e.target.closest("[data-move]");if(mv)moveJob(mv.dataset.move,mv.value);
 });
 document.addEventListener("input",e=>{
+  if(e.target.closest(".scan")){
+    const t=e.target;
+    if(t.id==="scan-text")scanText=t.value;
+    if(t.id==="scan-left"||t.id==="scan-right")previewScan();
+    if(t.dataset.field)scanRows[t.dataset.row][t.dataset.field]=t.type==="checkbox"?t.checked:t.value;
+    return;
+  }
   if(e.target.id==="pl-q"){UI.q=e.target.value;$("#results").innerHTML=resultsHTML()}
   else if(route()==="finder"&&e.target.closest("#main"))updateFinder();
 });
-document.addEventListener("change",e=>{if(route()==="finder"&&e.target.closest("#main"))updateFinder()});
+document.addEventListener("change",e=>{if(route()==="finder"&&e.target.closest("#main")&&!e.target.closest(".scan"))updateFinder()});
 /* drag and drop between stages */
 document.addEventListener("dragstart",e=>{
   const c=e.target.closest&&e.target.closest(".card[draggable=true]");if(!c)return;
@@ -1078,7 +1278,7 @@ async function beginAuth(){
       flowType:"pkce",storageKey:"offerdesk-google-"+config.ref,storage:sessionStorage,detectSessionInUrl:false
     }});
     authClient.auth.onAuthStateChange((event,session)=>{
-      if(event==="SIGNED_OUT"){unloadPeople();if(route()==="finder"&&S.ready)render(true)}
+      if(event==="SIGNED_OUT"){clearScan();unloadPeople();if(route()==="finder"&&S.ready)render(true)}
       const user=session?.user;
       member=user?.app_metadata?.provider==="google"?user.user_metadata:null;
       if(event==="SIGNED_IN"||event==="SIGNED_OUT")authMessage="";
