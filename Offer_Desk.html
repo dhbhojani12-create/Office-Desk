@@ -191,6 +191,15 @@ dialog::backdrop{background:rgba(6,12,16,.55)}
 .toast.on{opacity:1;transform:none}
 @media (prefers-reduced-motion:reduce){.toast{transition:none}}
 
+#linked{border-left:4px solid #0a66c2;overflow-wrap:anywhere}
+#linked summary{cursor:pointer;color:var(--accent);font-weight:500}
+#linked :is(details,p,form),.saved{margin-top:10px}
+#linked p:empty{display:none}
+#li-login{background:#0a66c2;color:white;margin-left:auto}
+#li-config label{flex:1 1 190px}
+.saved{padding-top:10px;border-top:1px solid var(--line)}
+.saved button:first-child{overflow-wrap:anywhere;max-width:100%}
+.saved button:last-child{margin-left:auto}
 /* Overview and compact pipeline */
 :root{--r:12px}
 .head h1{font-size:27px;letter-spacing:-.035em}
@@ -543,6 +552,7 @@ function viewOverview(){
   const max=Math.max(1,...STAGES.map(s=>cnt(s.id)));
   const stats=[["Active applications",cnt("applied")+cnt("screening")+cnt("interview")],["Interviews",cnt("interview")],["Offers",cnt("offer")],["Overdue actions",groups[1][2].length]];
   return head("Overview",new Date().toLocaleDateString("en-IN",{weekday:"long",day:"numeric",month:"long",year:"numeric"}),'<a class="btn" href="#pipeline">Open pipeline</a><button class="btn primary" data-add="jobs">+ Add application</button>')+
+  linkedPanel()+
   '<div class="stats">'+stats.map(s=>'<div class="stat"><span class="eyebrow">'+s[0]+'</span><span class="v">'+s[1]+"</span></div>").join("")+"</div>"+
   '<div class="two"><section class="panel"><h2>Next actions</h2><div class="tools filters">'+filters+'</div><div class="list agenda" tabindex="0" aria-label="Scheduled actions" role="region">'+
   (act.length?act.map(a=>'<button class="row" data-open="'+esc(a.open)+'"><span class="due">'+dueBadge(a.date)+'</span><span><span class="rt">'+esc(a.title)+'</span><br><span class="rs">'+esc(a.sub)+'</span></span><span class="rs">Edit</span></button>').join(""):'<p class="empty">No actions here. Choose All or add a date to an application, contact or certification.</p>')+
@@ -606,7 +616,7 @@ function viewNetwork(){
   return head("Network","People you have found and when to follow up. Log what you read on their profiles, then look for patterns.",'<button class="btn primary" data-add="contacts">Add contact</button>')+
   '<div class="two"><section class="panel"><h2>Contacts</h2>'+
   (cs.length?cs.map(c=>'<div class="contact"><button class="ct" data-open="contacts:'+esc(c.id)+'"><b>'+esc(c.name)+"</b><span>"+esc([c.title,c.company].filter(Boolean).join(" at "))+"</span></button>"+
-    '<span class="rs">'+esc(c.source||"")+'</span><span class="badge '+(stMap[c.status]||"")+'">'+esc(c.status||"To contact")+"</span><span>"+(c.followUp?dueBadge(c.followUp):"")+"</span>"+
+    '<span class="rs">'+(profileUrl(c.linkedin)?'<a target="_blank" rel="noopener noreferrer" href="'+esc(profileUrl(c.linkedin))+'">LinkedIn ↗</a>':esc(c.source||""))+'</span><span class="badge '+(stMap[c.status]||"")+'">'+esc(c.status||"To contact")+"</span><span>"+(c.followUp?dueBadge(c.followUp):"")+"</span>"+
     ((c.certs||"").trim()?'<div class="chips">'+c.certs.split(/[,;/]+/).map(s=>s.trim()).filter(Boolean).map(s=>'<span class="chip">'+esc(s)+"</span>").join("")+"</div>":"")+"</div>").join(""):'<p class="empty">No contacts yet.</p>')+"</section>"+
   '<section class="panel"><h2>Certifications across your contacts</h2>'+
   (rows.length?rows.map(r=>'<div class="frow"><span>'+esc(r[0])+'</span><span class="ftrack"><i style="width:'+Math.round(r[1]/mx*100)+'%;--c:var(--accent)"></i></span><span class="num">'+r[1]+"</span></div>").join("")+'<p class="rs" style="margin-top:10px">Counted from '+cs.length+" contact"+(cs.length===1?"":"s")+" you logged by hand. Around 25 to 30 profiles gives a usable pattern.</p>":'<p class="empty">Add the certifications you see on each profile and the counts appear here.</p>')+"</section></div>";
@@ -614,6 +624,7 @@ function viewNetwork(){
 function viewFinder(){
   const f=UI.finder;
   return head("Jobs & people","Pick your criteria, open current job listings, and find people to speak to.")+
+  searchShelf()+
   '<div class="finder"><section class="panel"><h2>Who are you looking for?</h2><div class="form">'+
   '<label class="f">Role<select id="fq-role">'+ROLE_PRESETS.map(r=>'<option value="'+r.id+'"'+(r.id===f.role?" selected":"")+">"+r.name+"</option>").join("")+"</select></label>"+
   '<label class="f">Industry<select id="fq-ind">'+Object.entries(INDUSTRIES).map(([k,v])=>'<option value="'+k+'"'+(k===f.ind?" selected":"")+">"+esc(v[0])+"</option>").join("")+"</select></label>"+
@@ -740,6 +751,7 @@ const FIELDS={
   contacts:{label:"contact",f:[
     {k:"name",l:"Name",req:1},{k:"title",l:"Job title"},
     {k:"company",l:"Company"},{k:"certs",l:"Certifications on profile",ph:"CFA, FRM"},
+    {k:"linkedin",l:"LinkedIn profile URL",t:"url",wide:1},
     {k:"source",l:"How you found them",t:"select",o:["LinkedIn search","Alumni","Referral","Event","Other"].map(x=>[x,x])},
     {k:"status",l:"Status",t:"select",o:["To contact","Messaged","Replied","Call done","Referred"].map(x=>[x,x])},
     {k:"followUp",l:"Follow-up date",t:"date"},
@@ -779,6 +791,10 @@ async function submitEditor(){
     if(f.req&&!v){$("#ed-err").textContent=f.l+" is required.";$("#ed-"+f.k).focus();return}
     if(f.t==="number")v=v===""?"":Number(v);
     if(f.t==="url"&&v&&!safeUrl(v)){$("#ed-err").textContent="The link must start with https://";$("#ed-"+f.k).focus();return}
+    if(f.k==="linkedin"&&v){
+      v=profileUrl(v);
+      if(!v){$("#ed-err").textContent="Enter a LinkedIn profile URL with /in/.";$("#ed-linkedin").focus();return}
+    }
     out[f.k]=v;
   }
   const rec=Object.assign({},ED.base||{},out,{id:ED.id||newId(),updatedAt:Date.now()});
@@ -853,9 +869,131 @@ document.addEventListener("drop",e=>{
   const id=e.dataTransfer.getData("text/plain");if(id)moveJob(id,c.dataset.col);
 });
 
-/* ---------- start ---------- */
+/* LinkedIn profile, saved filters and optional Supabase Auth */
+function profileUrl(value){
+  try{
+    const u=new URL(value);
+    if(u.protocol!=="https:"||u.username||u.password||u.port||
+       !/^(?:(?:www|[a-z]{2})\.)?linkedin\.com$/.test(u.hostname)||
+       !/^\/in\/[^/]+\/?$/.test(u.pathname))return "";
+    return "https://www.linkedin.com"+u.pathname;
+  }catch{return ""}
+}
+const savedSearches=()=>S.meta.searches||[];
+function searchShelf(){
+  return '<section class="panel"><h2>Saved searches</h2>'+
+    '<form class="tools" id="save-search"><input type="text" style="width:min(100%,280px)" maxlength="60" required aria-label="Search name" placeholder="Name these filters" id="search-name"><button class="btn">Save current filters</button></form>'+
+    savedSearches().map((s,i)=>'<div class="tools saved"><button class="btn small" data-restore="'+i+'">'+esc(s.name)+'</button><span class="rs">'+esc(s.filters.loc)+' · Past '+esc(s.filters.days)+' days</span><button class="btn small" data-forget="'+i+'" aria-label="Remove '+esc(s.name)+'">Remove</button></div>').join("")+'</section>';
+}
+const authKey="offerdesk.auth.config";
+let authClient=null,member=null,authMessage="";
+function authConfig(){
+  try{
+    const c=JSON.parse(localStorage.getItem(authKey));
+    if(c&&/^[a-z0-9]{20}$/.test(c.ref)&&/^sb_publishable_[\w-]+$/.test(c.key))return c;
+  }catch{}
+  return null;
+}
+function linkedPanel(){
+  const link=profileUrl(S.meta.linkedin),configured=authConfig();
+  const photo=member&&/^https:\/\/media\.licdn\.com\//i.test(member.picture||"")?
+    '<img width="42" height="42" alt="" referrerpolicy="no-referrer" style="border-radius:50%" src="'+esc(member.picture)+'">':"";
+  return '<section class="panel" id="linked"><div class="tools">'+photo+
+    '<strong>'+esc(member?member.name||"LinkedIn member":"LinkedIn")+'</strong>'+
+    (link?'<a class="btn small" href="'+esc(link)+'" target="_blank" rel="noopener noreferrer">View my profile ↗</a>':'')+
+    '<a class="btn small" href="#finder">Jobs &amp; people</a>'+
+    (configured?'<button class="btn small" id="li-login">'+(member?"Sign out":"Sign in with LinkedIn")+'</button>':'')+
+    '</div><p role="status" class="rs">'+esc(authMessage)+'</p>'+
+    '<details '+(link?"":"open")+'><summary>'+(link?"Edit profile link":"Link my LinkedIn profile")+'</summary>'+
+    '<form class="tools" id="li-profile"><input type="url" aria-label="My LinkedIn profile URL" style="flex:1 1 240px" placeholder="https://www.linkedin.com/in/your-name/" value="'+esc(link)+'" id="li-url" required><button class="btn primary">Save profile</button>'+
+    (link?'<button class="btn" type="button" id="li-remove">Unlink</button>':'')+'</form></details>'+
+    '<p class="rs">'+(Store.kind==="db"?"Workspace saved to your existing account.":"Workspace saved in this browser.")+' Signing in applies to this tab. It displays your name and photo when available. It does not sync or lock your records.</p>'+
+    (!member?'<details><summary>LinkedIn sign-in setup</summary><p>Enable LinkedIn (OIDC) in <a href="https://supabase.com/dashboard" target="_blank" rel="noopener noreferrer">Supabase</a>. Use its callback URL in your <a href="https://www.linkedin.com/developers/apps" target="_blank" rel="noopener noreferrer">LinkedIn developer app</a>. Allow this redirect in Supabase</p><code>'+esc(location.origin+location.pathname)+'</code>'+
+    '<p>Use only your own project and its public key. Never enter a secret here.</p><form id="li-config" class="tools"><label class="f">Project reference<input id="li-ref" type="text" required pattern="[a-z0-9]{20}" value="'+esc(configured?.ref)+'"></label><label class="f">Publishable key<input id="li-key" type="text" required pattern="sb_publishable_[a-zA-Z0-9_\\-]+" placeholder="sb_publishable_…" value="'+esc(configured?.key)+'"></label><button class="btn">Enable sign-in</button>'+(configured?'<button type="button" class="btn" id="li-disable">Disable sign-in</button>':'')+'</form></details>':'')+'</section>';
+}
+async function beginAuth(){
+  const config=authConfig();
+  if(!config)return;
+  try{
+    const {createClient}=await import("https://esm.sh/@supabase/supabase-js@2.57.4");
+    authClient=createClient("https://"+config.ref+".supabase.co",config.key,{auth:{
+      flowType:"pkce",storage:sessionStorage,detectSessionInUrl:false
+    }});
+    authClient.auth.onAuthStateChange((event,session)=>{
+      const user=session?.user;
+      member=user?.app_metadata?.provider==="linkedin_oidc"?user.user_metadata:null;
+      if(event==="SIGNED_IN"||event==="SIGNED_OUT")authMessage="";
+      refreshLinked();
+    });
+    const url=new URL(location.href);
+    const code=url.searchParams.get("code");
+    if(code||url.searchParams.has("error")||url.hash.startsWith("#error=")){
+      history.replaceState(null,"",url.pathname);
+      if(!code)throw Error();
+      const {error}=await authClient.auth.exchangeCodeForSession(code);
+      if(error)throw error;
+    }
+  }catch{
+    authMessage="Sign-in unavailable. Check the connection and provider setup, then retry.";
+    refreshLinked();
+  }
+}
+function refreshLinked(){
+  const panel=document.getElementById("linked");
+  if(panel&&!panel.contains(document.activeElement))panel.outerHTML=linkedPanel();
+}
+async function savePreference(patch){
+  try{await Store.setMeta(patch);render(true);toast("Saved");return true}
+  catch{toast("Could not save. Check storage or reload.");return false}
+}
+document.addEventListener("submit",async e=>{
+  const id=e.target.id;
+  if(!["li-profile","li-config","save-search"].includes(id))return;
+  e.preventDefault();
+  if(id==="li-profile"){
+    const linkedin=profileUrl($("#li-url").value.trim());
+    if(!linkedin){toast("Use a LinkedIn profile URL starting with https://www.linkedin.com/in/");return}
+    await savePreference({linkedin});
+  }else if(id==="li-config"){
+    const ref=$("#li-ref").value.trim(),key=$("#li-key").value.trim();
+    try{localStorage.setItem(authKey,JSON.stringify({ref,key}));location.reload()}
+    catch{toast("Browser storage is unavailable")}
+  }else{
+    const name=$("#search-name").value.trim();
+    if(!name){toast("Enter a search name");return}
+    const searches=savedSearches().slice();
+    if(searches.some(s=>s.name.toLowerCase()===name.toLowerCase())){toast("Choose a different search name");return}
+    searches.push({name,filters:structuredClone(UI.finder)});
+    await savePreference({searches});
+  }
+});
+document.addEventListener("click",async e=>{
+  const t=e.target;
+  if(t.id==="li-disable"){
+    try{localStorage.removeItem(authKey);location.reload()}catch{toast("Browser storage is unavailable")}
+    return;
+  }
+  if(t.id==="li-remove")await savePreference({linkedin:""});
+  if(t.hasAttribute("data-restore")){
+    UI.finder=structuredClone(savedSearches()[Number(t.dataset.restore)].filters);
+    render(true);$("#fj-li").focus();toast("Filters applied");
+  }
+  if(t.hasAttribute("data-forget")&&confirm("Remove this saved search?"))
+    await savePreference({searches:savedSearches().filter((_,i)=>i!==Number(t.dataset.forget))});
+  if(t.id==="li-login"){
+    if(!authClient){toast("Sign-in unavailable. Reload to retry.");return}
+    try{
+      t.blur();
+      const {error}=member?await authClient.auth.signOut({scope:"local"}):
+        await authClient.auth.signInWithOAuth({provider:"linkedin_oidc",options:{redirectTo:location.origin+location.pathname}});
+      if(error)throw error;
+    }catch{toast("Could not complete sign-in or sign-out. Please retry.")}
+  }
+});
+
 render(true);
 Store.init();
+beginAuth();
 </script>
 
 </body></html>
