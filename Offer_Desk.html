@@ -200,6 +200,21 @@ dialog::backdrop{background:rgba(6,12,16,.55)}
 .saved{padding-top:10px;border-top:1px solid var(--line)}
 .saved button:first-child{overflow-wrap:anywhere;max-width:100%}
 .saved button:last-child{margin-left:auto}
+.directory .head{align-items:center;margin-bottom:6px}
+.directory h2,.person dl,.person dd{margin:0}
+.directory .tools,.directory details,.directory details p{margin:10px 0}
+.directory summary{cursor:pointer;color:var(--accent)}
+.directory details,.person{font-size:13px;overflow-wrap:anywhere}
+.person{border-top:1px solid var(--line);padding:14px 0 4px}
+.person strong{font-size:16px}
+.person dl{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.person dl div{min-width:0}
+.person dt{font-size:12px;color:var(--muted)}
+.person dd{white-space:pre-line;font-weight:500}
+.person dl div:nth-last-child(-n+2){grid-column:1/-1}
+#people-results{scroll-margin-top:18px}
+#people-notice{font-size:13px}
+#people-file[hidden]{display:none}
 /* Overview and compact pipeline */
 :root{--r:12px}
 .head h1{font-size:27px;letter-spacing:-.035em}
@@ -514,7 +529,7 @@ function render(force){
     main.innerHTML='<div class="panel"><h2>Loading your workspace</h2><p class="muted">'+(S.slow?"Your saved entries are taking longer than usual to load. Keep this page open, they will appear when the connection answers.":"Reading your saved entries.")+"</p></div>";
     mounted=null;return;
   }
-  if(r==="finder"&&mounted==="finder"&&!force)return;
+  if(r==="finder"&&mounted==="finder"&&!force){drawPeople();return}
   const sc=$(".board")?$(".board").scrollLeft:0;
   const banner=S.sampleMode&&r!=="finder"?'<div class="banner"><span>These are sample entries so you can see how the tools work. They disappear when you save your first real one.</span><button class="btn small" data-clear>Clear samples and start</button></div>':"";
   main.innerHTML=banner+VIEWS[r]();
@@ -621,9 +636,134 @@ function viewNetwork(){
   '<section class="panel"><h2>Certifications across your contacts</h2>'+
   (rows.length?rows.map(r=>'<div class="frow"><span>'+esc(r[0])+'</span><span class="ftrack"><i style="width:'+Math.round(r[1]/mx*100)+'%;--c:var(--accent)"></i></span><span class="num">'+r[1]+"</span></div>").join("")+'<p class="rs" style="margin-top:10px">Counted from '+cs.length+" contact"+(cs.length===1?"":"s")+" you logged by hand. Around 25 to 30 profiles gives a usable pattern.</p>":'<p class="empty">Add the certifications you see on each profile and the counts appear here.</p>')+"</section></div>";
 }
+/* Imported rows live in this tab only. Save a single contact via the existing editor. */
+let importedPeople=[],peoplePage=0,peopleRevision=0;
+const pageSize=10;
+const words=s=>String(s||"").normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu," ").trim();
+const containsWords=(s,q)=>!!words(q)&&(" "+words(s)+" ").includes(" "+words(q)+" ");
+const personKey=c=>profileUrl(c.linkedin).replace(/\/$/,"").toLowerCase();
+
+function readPeopleCSV(text){
+  const lines=text.replace(/^\uFEFF/,"").replace(/\r\n?/g,"\n").split("\n");
+  let separator,columns;
+  const start=lines.findIndex(line=>[",",";","\t"].some(sep=>{
+    const fields=line.split(sep).map(words);
+    if(fields.length<2||!fields.some(k=>["first name","name","full name"].includes(k)))return false;
+    separator=sep;columns=fields;return true;
+  }));
+  if(start<0)throw Error("Choose Connections.csv or a CSV with a Name and at least one other column.");
+  const table=lines.slice(start+1).join("\n")+"\n";
+  const result=[],seen=new Set();
+  let row=[],cell="",quoted=false;
+  function addRow(){
+    const get=(...keys)=>keys.map(k=>row[columns.indexOf(k)]).find(Boolean)||"";
+    const name=get("name","full name")||[get("first name"),get("last name")].filter(Boolean).join(" ");
+    if(!name)return;
+    const c={name,title:get("position","title","job title","job profile","headline"),
+      company:get("company","company name","employer"),city:get("city","location"),
+      industry:get("industry"),certs:get("certifications","certs","qualifications"),
+      history:get("work history","experience","employment history"),
+      mutual:get("mutual connections","mutuals"),linkedin:profileUrl(get("url","linkedin url","linkedin","profile url")),
+      source:"CSV import"};
+    const key=personKey(c);
+    if(key&&seen.has(key))return;
+    if(key)seen.add(key);
+    result.push(c);
+  }
+  for(let i=0;i<table.length;i++){
+    const ch=table[i];
+    if(ch==='"'&&(quoted||!cell)){
+      if(quoted&&table[i+1]==='"'){cell+='"';i++}
+      else quoted=!quoted;
+    }else if(!quoted&&(ch===separator||ch==="\n")){
+      row.push(cell.trim());cell="";
+      if(ch==="\n"){addRow();row=[]}
+    }else cell+=ch;
+  }
+  if(quoted)throw Error("A quoted CSV field is incomplete. Check the file and try again.");
+  if(!result.length)throw Error("No named people found in this file.");
+  return result;
+}
+function peoplePool(){
+  const saved=new Set(S.contacts.map(personKey).filter(Boolean));
+  return S.contacts.concat(importedPeople.filter(p=>!saved.has(personKey(p))));
+}
+function peopleFilter(f){
+  const preset=ROLE_PRESETS.find(r=>r.id===f.role)||ROLE_PRESETS[0];
+  const titles=[...preset.titles,...split(f.custom)];
+  if(preset.titles.length)titles.push(preset.name);
+  const sectors=f.ind?[INDUSTRIES[f.ind][0],...INDUSTRIES[f.ind][1]]:[];
+  const cities=split(f.loc),companies=split(f.co),omit=split(f.ex);
+  const keyword=words(f.personText);
+  const includesAny=(value,list)=>!list.length||list.some(term=>containsWords(value,term));
+  return p=>{
+    if(keyword&&!words([p.name,p.history,p.mutual,p.company,p.title].join(" ")).includes(keyword))return false;
+    if(!includesAny(p.title,titles)||!includesAny(p.company,companies)||!includesAny(p.city,cities)||
+       !includesAny(p.industry,sectors))return false;
+    if(omit.length&&includesAny([p.name,p.company,p.title,p.industry,p.city,p.certs].join(" "),omit))return false;
+    const has=k=>includesAny([p.certs,p.title,p.name].join(" "),[k,...CERT_TERMS[k]]);
+    return !f.certs.length||(f.mode==="all"?f.certs.every(has):f.certs.some(has));
+  };
+}
+function peoplePanel(){
+  return `<section class="panel directory">
+    <div class="head"><h2>People in my network</h2><button class="btn small" data-add="contacts">+ Add contact</button></div>
+    <p class="rs">Search saved contacts and your own CSV. Only profiles with matching details are included. This is not a live LinkedIn search.</p>
+    <label class="f" style="margin-top:10px">Name, work history or mutual connection<input type="search" id="person-search" style="width:100%" placeholder="Search within your network" value="${esc(UI.finder.personText)}"></label>
+    <div class="tools"><button class="btn primary" id="choose-people">Open Connections.csv</button>
+    <input type="file" accept=".csv,text/csv" id="people-file" hidden>
+    <button class="btn small" id="people-clear">Clear filters</button></div>
+    <details><summary>How to load your LinkedIn connections</summary>
+    <p>In LinkedIn, go to Settings &amp; Privacy → Data privacy → Get a copy of your data. Request your connections, extract the archive and open Connections.csv here.</p>
+    <p>Only saved contacts stay after a refresh. The file is read in this tab. If a profile URL is already saved, its saved record takes priority.</p>
+    <p>Optional columns include City, Industry, Certifications, Work History and Mutual Connections. Add these in your spreadsheet or edit a saved contact.</p>
+    <a download="Office-Desk-People.csv" href="data:text/csv;charset=utf-8,Name,Company,Position,City,Industry,Certifications,Work%20History,Mutual%20Connections,URL%0D%0A">Download CSV template</a></details>
+    <p id="people-notice" role="alert"></p>
+    <div id="people-results"></div></section>`;
+}
+function personCard(p,i){
+  const url=profileUrl(p.linkedin);
+  const fields=[["Company",p.company],["City",p.city],["Industry",p.industry],["Certifications",p.certs],
+    ["Work history",p.history],["Mutual connections",p.mutual]];
+  return `<article class="person">
+    <div class="head"><strong>${esc(p.name)}</strong><span class="badge">${p.id?"Saved":"CSV"}</span></div>
+    <p>${esc(p.title||"Job profile unavailable")}</p>
+    <dl>${fields.map(([k,v])=>'<div><dt>'+k+'</dt><dd>'+(v?esc(v):'<span class="rs">Unknown</span>')+'</dd></div>').join("")}</dl>
+    <div class="tools">${p.id?'<button class="btn small" data-open="contacts:'+esc(p.id)+'">Edit contact</button>':'<button class="btn small" data-person="'+i+'">Save to Network</button>'}
+    ${url?'<a class="btn small" target="_blank" rel="noopener noreferrer" href="'+esc(url)+'">View LinkedIn ↗</a>':""}</div></article>`;
+}
+let shownPeople=[];
+function drawPeople(){
+  const pool=peoplePool(),matches=pool.filter(peopleFilter(UI.finder));
+  peoplePage=Math.min(Math.max(0,peoplePage),Math.max(0,Math.ceil(matches.length/pageSize)-1));
+  const offset=peoplePage*pageSize;
+  shownPeople=matches.slice(offset,offset+pageSize);
+  const note=pool.length?"No matches. Clear filters to see everyone. Your file may lack details such as city or qualifications.":"Open a CSV or add a contact to begin. Sample contacts are excluded.";
+  $("#people-results").innerHTML=`<div class="tools"><b role="status">${matches.length} of ${pool.length} people</b>
+    ${importedPeople.length?'<button class="btn small" id="forget-people">Unload CSV</button>':""}</div>
+    ${shownPeople.map(personCard).join("")||'<p class="empty">'+note+'</p>'}
+    ${matches.length>pageSize?'<div class="tools"><button class="btn small" data-pager="-1" '+(!offset?"disabled":"")+'>Previous</button><span>Page '+(peoplePage+1)+' of '+Math.ceil(matches.length/pageSize)+'</span><button class="btn small" data-pager="1" '+(offset+pageSize>=matches.length?"disabled":"")+'>Next</button></div>':""}`;
+}
+function unloadPeople(){
+  peopleRevision++;importedPeople=[];shownPeople=[];peoplePage=0;
+}
+async function loadPeople(input){
+  const file=input.files[0];if(!file)return;
+  const ticket=++peopleRevision;input.value="";
+  const notice=$("#people-notice");
+  try{
+    if(file.size>10000000)throw Error("Choose a CSV smaller than 10 MB.");
+    const text=await file.text();
+    if(ticket!==peopleRevision||!notice.isConnected)return;
+    importedPeople=readPeopleCSV(text);peoplePage=0;
+    notice.textContent=importedPeople.length+" profiles loaded in this tab.";
+    drawPeople();
+  }catch(err){notice.textContent=err.message}
+}
+
 function viewFinder(){
   const f=UI.finder;
-  return head("Jobs & people","Pick your criteria, open current job listings, and find people to speak to.")+
+  return head("Jobs & people","Filter your network here or open job listings on external sites.")+
   searchShelf()+
   '<div class="finder"><section class="panel"><h2>Who are you looking for?</h2><div class="form">'+
   '<label class="f">Role<select id="fq-role">'+ROLE_PRESETS.map(r=>'<option value="'+r.id+'"'+(r.id===f.role?" selected":"")+">"+r.name+"</option>").join("")+"</select></label>"+
@@ -636,7 +776,7 @@ function viewFinder(){
   '<label class="f wide">Leave out (optional)<input type="text" id="fq-ex" placeholder="student, intern" value="'+esc(f.ex)+'"></label>'+
   '<fieldset><div class="checks"><label><input type="checkbox" id="fq-lockw"'+(f.locKw?" checked":"")+"> Also put the location in the keywords</label></div></fieldset>"+
   "</div></section>"+
-  '<div style="display:flex;flex-direction:column;gap:14px;min-width:0"><section class="panel"><h2>Open jobs for these choices</h2><p class="rs" style="margin-bottom:8px">Each button opens the live listings on that site, using your role, industry and location.</p>'+
+  '<div style="display:flex;flex-direction:column;gap:14px;min-width:0">'+peoplePanel()+'<section class="panel"><h2>Open jobs for these choices</h2><p class="rs" style="margin-bottom:8px">Each button opens the live listings on that site, using your role, industry and location.</p>'+
   '<div class="form"><label class="f">Posted within<select id="fq-days">'+[["1","24 hours"],["7","7 days"],["30","30 days"]].map(o=>'<option value="'+o[0]+'"'+(o[0]===f.days?" selected":"")+">"+o[1]+"</option>").join("")+'</select></label>'+
   '<fieldset><div class="checks"><label><input type="checkbox" id="fq-certjobs"'+(f.certJobs?" checked":"")+'> Include my certifications</label></div></fieldset></div>'+
   '<div class="tools" style="margin-top:10px">'+[["li","LinkedIn Jobs"],["nk","Naukri"],["in","Indeed"],["gj","Google"]].map((x,i)=>'<a class="btn'+(i?"":" primary")+'" id="fj-'+x[0]+'" target="_blank" rel="noopener noreferrer" href="#">'+x[1]+'</a>').join("")+
@@ -652,6 +792,7 @@ const VIEWS={overview:viewOverview,pipeline:viewPipeline,certifications:viewCert
 /* ---------- finder logic ---------- */
 function readFinder(){
   const f=UI.finder;
+  f.personText=$("#person-search").value;
   f.role=$("#fq-role").value;f.custom=$("#fq-custom").value;
   f.certs=$$(".fq-cert:checked").map(x=>x.value);
   f.mode=($("input[name=fq-mode]:checked")||{value:"any"}).value;
@@ -709,6 +850,7 @@ function updateFinder(){
   steps.push("<b>Past company:</b> <span>try a Big 4 firm to find people who switched into industry</span>");
   steps.push("<b>Read the profile:</b> <span>check Licenses &amp; Certifications for the order and dates, then compare with the job changes under Experience</span>");
   steps.push("<b>Log it:</b> <span>add each person you review to <a href=\"#network\">Network</a>. Open profiles by hand at a normal pace.</span>");
+  peoplePage=0;drawPeople();
   $("#fq-steps").innerHTML=steps.map(s=>"<li>"+s+"</li>").join("");
 }
 
@@ -752,7 +894,10 @@ const FIELDS={
     {k:"name",l:"Name",req:1},{k:"title",l:"Job title"},
     {k:"company",l:"Company"},{k:"certs",l:"Certifications on profile",ph:"CFA, FRM"},
     {k:"linkedin",l:"LinkedIn profile URL",t:"url",wide:1},
-    {k:"source",l:"How you found them",t:"select",o:["LinkedIn search","Alumni","Referral","Event","Other"].map(x=>[x,x])},
+    {k:"city",l:"City"},{k:"industry",l:"Industry"},
+    {k:"history",l:"Work history",t:"textarea",wide:1},
+    {k:"mutual",l:"Mutual connections",wide:1},
+    {k:"source",l:"How you found them",t:"select",o:["LinkedIn search","CSV import","Alumni","Referral","Event","Other"].map(x=>[x,x])},
     {k:"status",l:"Status",t:"select",o:["To contact","Messaged","Replied","Call done","Referred"].map(x=>[x,x])},
     {k:"followUp",l:"Follow-up date",t:"date"},
     {k:"notes",l:"Notes",t:"textarea",wide:1}],
@@ -817,6 +962,18 @@ async function moveJob(id,stage){
 /* ---------- events ---------- */
 document.addEventListener("click",async e=>{
   const t=e.target;
+  if(t.id==="choose-people"){$("#people-file").click();return}
+  if(t.id==="forget-people"){unloadPeople();$("#people-notice").textContent="";drawPeople();return}
+  if(t.id==="people-clear"){
+    Object.assign(UI.finder,{personText:"",role:"",ind:"",loc:"",certs:[],custom:"",co:"",ex:"",locKw:false});
+    render(true);$("#people-clear").focus({preventScroll:true});return;
+  }
+  if(t.dataset?.pager){peoplePage+=Number(t.dataset.pager);drawPeople();$("#people-results").scrollIntoView({block:"start"});return}
+  if(t.dataset?.person!==undefined){
+    const person=shownPeople[Number(t.dataset.person)];
+    if(person&&!person.id)openEditor("contacts",null,person);
+    return;
+  }
   const stage=t.closest("[data-stage]");
   if(stage&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey){UI.stage=stage.dataset.stage;UI.q="";return}
   if(t.closest("[data-reset]")){UI.stage=UI.q="";render(true);$("#pl-q").focus();return}
@@ -848,6 +1005,7 @@ document.addEventListener("click",async e=>{
 });
 document.addEventListener("submit",e=>{if(e.target.id==="ed-form"){e.preventDefault();submitEditor()}});
 document.addEventListener("change",e=>{
+  if(e.target.id==="people-file"){loadPeople(e.target);return}
   if(e.target.id==="pl-stage"){UI.stage=e.target.value;$("#results").innerHTML=resultsHTML();return}
   const mv=e.target.closest("[data-move]");if(mv)moveJob(mv.dataset.move,mv.value);
 });
@@ -920,6 +1078,7 @@ async function beginAuth(){
       flowType:"pkce",storageKey:"offerdesk-google-"+config.ref,storage:sessionStorage,detectSessionInUrl:false
     }});
     authClient.auth.onAuthStateChange((event,session)=>{
+      if(event==="SIGNED_OUT"){unloadPeople();if(route()==="finder"&&S.ready)render(true)}
       const user=session?.user;
       member=user?.app_metadata?.provider==="google"?user.user_metadata:null;
       if(event==="SIGNED_IN"||event==="SIGNED_OUT")authMessage="";
@@ -976,7 +1135,7 @@ document.addEventListener("click",async e=>{
   if(t.id==="li-remove")await savePreference({linkedin:""});
   if(t.hasAttribute("data-restore")){
     UI.finder=structuredClone(savedSearches()[Number(t.dataset.restore)].filters);
-    render(true);$("#fj-li").focus();toast("Filters applied");
+    render(true);$("#person-search").focus();toast("Filters applied");
   }
   if(t.hasAttribute("data-forget")&&confirm("Remove this saved search?"))
     await savePreference({searches:savedSearches().filter((_,i)=>i!==Number(t.dataset.forget))});
