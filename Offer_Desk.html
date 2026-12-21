@@ -1,4 +1,4 @@
-<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<!doctype html><html lang="en"><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style>
 <title>Offer Desk</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <meta name="claude:search" content="A job-search workspace for finance careers. Track applications on a six-stage board, plan certifications such as CFA, FRM and CA against role tracks with indicative pay ranges, build Boolean queries for LinkedIn people search, and log networking contacts with follow-up dates. Looks like a tidy job tracker or kanban board with a teal accent. Also called a job hunt CRM or application tracker.">
@@ -190,8 +190,49 @@ dialog::backdrop{background:rgba(6,12,16,.55)}
 .toast{position:fixed;left:max(16px,env(safe-area-inset-left,0px));bottom:calc(16px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--bg);padding:9px 14px;border-radius:6px;font-size:13px;opacity:0;transform:translateY(8px);transition:opacity .18s,transform .18s;pointer-events:none;z-index:50;max-width:calc(100vw - 32px)}
 .toast.on{opacity:1;transform:none}
 @media (prefers-reduced-motion:reduce){.toast{transition:none}}
+
+/* Overview and compact pipeline */
+:root{--r:12px}
+.head h1{font-size:27px;letter-spacing:-.035em}
+.brand b{color:var(--accent);font-size:20px}
+.nav a{padding:11px 12px}
+.stat,.panel,.card{box-shadow:0 2px 5px #12263907}
+.stat{border-top:3px solid var(--s2);justify-content:space-between;gap:12px}
+.stat:nth-child(2){border-top-color:var(--s3)}
+.stat:nth-child(3){border-top-color:var(--good)}
+.stat:last-child{border-top-color:var(--bad)}
+.stat .v{font-size:30px}
+.panel h2{font-size:16px}
+.frow{color:inherit;text-decoration:none;padding:10px 0}
+.frow:hover span:first-child{text-decoration:underline}
+.filters{margin-bottom:6px;gap:6px}
+.filters .btn[aria-pressed=true]{color:var(--accent-ink);background:var(--accent);border-color:var(--accent)}
+.agenda{max-height:55vh;overflow:auto}
+.agenda .row{padding:13px 0}
+.row:hover{background:var(--surface-2)}
+#pl-stage{width:auto;margin-right:auto}
+.compact{display:grid;gap:8px}
+.compact .card{cursor:auto;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;align-items:center;gap:6px 16px;padding:14px}
+.compact .ct{grid-area:1/1/2/2}
+.compact .meta{grid-area:2/1/3/2}
+.compact .next{grid-area:1/2/2/3}
+.compact .chips{grid-area:2/2/3/3}
+.compact .cfoot{grid-area:1/3/3/4;border:0;padding:0}
+.card :is(.next,.chip,.meta),.row>*{overflow-wrap:anywhere;min-width:0}
+@media(max-width:760px){
+  .stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .compact .card{display:flex;align-items:stretch}
+  .compact .cfoot{padding-top:8px;border-top:1px solid var(--line)}
+  .cfoot select,.filters .btn{min-height:38px}
+  #pl-q{width:100%}
+  .panel{padding:12px}
+  .agenda .row{gap:6px}
+  .agenda .row>.rs:last-child{display:none}
+  .due{min-width:0}
+}
 </style>
 
+</head><body>
 <div class="app">
   <aside class="rail">
     <div class="rail-top">
@@ -359,7 +400,7 @@ const SAMPLE=makeSamples();
 const KINDS=["jobs","contacts","certs"];
 const S={jobs:[],contacts:[],certs:[],meta:{},ready:false,sampleMode:false,slow:false,lsFail:false};
 const loaded={jobs:false,contacts:false,certs:false,meta:false};
-const UI={q:"",track:"invest",finder:{role:"risk",custom:"",certs:["FRM"],mode:"any",loc:"Mumbai",co:"",ex:"",locKw:false,ind:"",days:"7",certJobs:false}};
+const UI={agenda:"all",stage:"",layout:matchMedia("(max-width: 760px)").matches?"list":"board",q:"",track:"invest",finder:{role:"risk",custom:"",certs:["FRM"],mode:"any",loc:"Mumbai",co:"",ex:"",locKw:false,ind:"",days:"7",certJobs:false}};
 const data=k=>S.sampleMode?SAMPLE[k]:S[k];
 function recalc(){
   S.sampleMode=S.ready&&!S.meta.samplesCleared&&!S.jobs.length&&!S.contacts.length&&!S.certs.length;
@@ -403,29 +444,41 @@ const Store={
     this.kind="local";
     try{
       const raw=localStorage.getItem(LS_KEY);
+      this.previous=raw;
       if(raw){const o=JSON.parse(raw);KINDS.forEach(k=>S[k]=Array.isArray(o[k])?o[k]:[]);S.meta=o.meta||{}}
-    }catch(e){S.lsFail=true}
+    }catch(e){this.readFailed=true;S.lsFail=true}
     Object.keys(loaded).forEach(k=>loaded[k]=true);
     S.ready=true;recalc();render(true);
   },
-  persist(){
-    try{localStorage.setItem(LS_KEY,JSON.stringify({jobs:S.jobs,contacts:S.contacts,certs:S.certs,meta:S.meta}))}
-    catch(e){S.lsFail=true}
+  // Commit in memory only after the browser accepts the complete snapshot.
+  commit(patch){
+    const next=Object.assign({jobs:S.jobs,contacts:S.contacts,certs:S.certs,meta:S.meta},patch);
+    try{
+      if(this.readFailed||localStorage.getItem(LS_KEY)!==this.previous)
+        throw new Error("Reload before saving. Browser data changed or could not be read.");
+      const raw=JSON.stringify(next);
+      localStorage.setItem(LS_KEY,raw);
+      this.previous=raw;
+    }catch(e){
+      S.lsFail=true;renderShell();throw e;
+    }
+    Object.assign(S,next,{lsFail:false});
+    recalc();render(false);
   },
   async save(kind,item){
     if(this.kind==="db"){await this.cols[kind].doc(item.id).set(strip(item));return}
-    const i=S[kind].findIndex(x=>x.id===item.id);
-    if(i>=0)S[kind][i]=item;else S[kind].push(item);
-    this.persist();recalc();render(false);
+    const rows=S[kind].slice();
+    const i=rows.findIndex(x=>x.id===item.id);
+    if(i>=0)rows[i]=item;else rows.push(item);
+    this.commit({[kind]:rows,meta:{...S.meta,samplesCleared:true}});
   },
   async remove(kind,id){
     if(this.kind==="db"){await this.cols[kind].doc(id).delete();return}
-    S[kind]=S[kind].filter(x=>x.id!==id);
-    this.persist();recalc();render(false);
+    this.commit({[kind]:S[kind].filter(x=>x.id!==id)});
   },
   async setMeta(patch){
     if(this.kind==="db"){await this.base.set(Object.assign({},S.meta,patch));return}
-    S.meta=Object.assign({},S.meta,patch);this.persist();recalc();render(false);
+    this.commit({meta:{...S.meta,...patch}});
   }
 };
 
@@ -443,7 +496,7 @@ function renderShell(){
   const st=$("#store");
   const k=S.lsFail?"fail":Store.kind;
   st.dataset.k=k;
-  st.lastElementChild.textContent=k==="db"?"Saved to your account":k==="local"?"Saved in this browser":k==="fail"?"Not saved: storage is blocked":"Connecting";
+  st.lastElementChild.textContent=k==="db"?"Saved to your account":k==="local"?"Saved in this browser":k==="fail"?"Storage error · check access or reload":"Connecting";
 }
 function render(force){
   renderShell();
@@ -458,7 +511,8 @@ function render(force){
   main.innerHTML=banner+VIEWS[r]();
   mounted=r;
   if(r==="finder")updateFinder();
-  if(r==="pipeline"&&sc)$(".board").scrollLeft=sc;
+  const board=$(".board");
+  if(board&&sc)board.scrollLeft=sc;
 }
 window.addEventListener("hashchange",()=>{render(true);window.scrollTo(0,0)});
 
@@ -468,21 +522,32 @@ function actionsList(){
   const a=[];
   data("jobs").forEach(j=>{if(j.nextDate&&j.stage!=="closed")a.push({date:j.nextDate,title:(j.nextStep||"Next step")+" · "+j.company,sub:j.role+" · Application",open:"jobs:"+j.id})});
   data("contacts").forEach(c=>{if(c.followUp)a.push({date:c.followUp,title:"Follow up with "+c.name,sub:[c.title,c.company].filter(Boolean).join(" at ")+" · Contact",open:"contacts:"+c.id})});
+  data("certs").forEach(c=>{
+    if(c.target&&c.status!=="Passed")a.push({date:c.target,title:c.name,sub:c.status+" · Certification",open:"certs:"+c.id});
+  });
   return a.sort((x,y)=>x.date.localeCompare(y.date));
 }
 function viewOverview(){
   const jobs=data("jobs"),certs=data("certs");
   const cnt=s=>jobs.filter(j=>j.stage===s).length;
-  const act=actionsList();
-  const soon=act.filter(a=>{const n=diffDays(a.date);return n!==null&&n<=7}).length;
+  const all=actionsList();
+  const groups=[
+    ["all","All",all],
+    ["late","Overdue",all.filter(a=>diffDays(a.date)<0)],
+    ["today","Today",all.filter(a=>diffDays(a.date)===0)],
+    ["soon","Next 7 days",all.filter(a=>{const d=diffDays(a.date);return d>0&&d<=7})]
+  ];
+  const act=groups.find(g=>g[0]===UI.agenda)[2];
+  const filters=groups.map(([key,label,rows])=>
+    '<button class="btn small" data-agenda="'+key+'" aria-pressed="'+(UI.agenda===key)+'">'+label+' · '+rows.length+'</button>').join("");
   const max=Math.max(1,...STAGES.map(s=>cnt(s.id)));
-  const stats=[["Active applications",cnt("applied")+cnt("screening")+cnt("interview")],["Interviews",cnt("interview")],["Offers",cnt("offer")],["Actions due in 7 days",soon]];
-  return head("Overview","Where your search stands and what needs doing next.",'<a class="btn primary" href="#pipeline">Open pipeline</a>')+
+  const stats=[["Active applications",cnt("applied")+cnt("screening")+cnt("interview")],["Interviews",cnt("interview")],["Offers",cnt("offer")],["Overdue actions",groups[1][2].length]];
+  return head("Overview",new Date().toLocaleDateString("en-IN",{weekday:"long",day:"numeric",month:"long",year:"numeric"}),'<a class="btn" href="#pipeline">Open pipeline</a><button class="btn primary" data-add="jobs">+ Add application</button>')+
   '<div class="stats">'+stats.map(s=>'<div class="stat"><span class="eyebrow">'+s[0]+'</span><span class="v">'+s[1]+"</span></div>").join("")+"</div>"+
-  '<div class="two"><section class="panel"><h2>Next actions</h2><div class="list">'+
-  (act.length?act.slice(0,8).map(a=>'<button class="row" data-open="'+esc(a.open)+'"><span class="due">'+dueBadge(a.date)+'</span><span><span class="rt">'+esc(a.title)+'</span><br><span class="rs">'+esc(a.sub)+'</span></span><span class="rs">Edit</span></button>').join(""):'<p class="empty">No dated next steps yet. Add a date to an application or a contact and it shows up here.</p>')+
+  '<div class="two"><section class="panel"><h2>Next actions</h2><div class="tools filters">'+filters+'</div><div class="list agenda" tabindex="0" aria-label="Scheduled actions" role="region">'+
+  (act.length?act.map(a=>'<button class="row" data-open="'+esc(a.open)+'"><span class="due">'+dueBadge(a.date)+'</span><span><span class="rt">'+esc(a.title)+'</span><br><span class="rs">'+esc(a.sub)+'</span></span><span class="rs">Edit</span></button>').join(""):'<p class="empty">No actions here. Choose All or add a date to an application, contact or certification.</p>')+
   '</div></section><section class="panel"><h2>Pipeline by stage</h2>'+
-  STAGES.map(s=>'<div class="frow"><span>'+s.name+'</span><span class="ftrack"><i style="width:'+Math.round(cnt(s.id)/max*100)+'%;--c:var(--'+s.v+')"></i></span><span class="num">'+cnt(s.id)+"</span></div>").join("")+
+  STAGES.map(s=>'<a class="frow" href="#pipeline" data-stage="'+s.id+'"><span>'+s.name+'</span><span class="ftrack"><i style="width:'+Math.round(cnt(s.id)/max*100)+'%;--c:var(--'+s.v+')"></i></span><span class="num">'+cnt(s.id)+"</span></a>").join("")+
   "</section></div>"+
   '<section class="panel"><h2>Certification plan</h2>'+
   (certs.length?'<div class="list">'+certs.map(c=>'<button class="row" data-open="certs:'+esc(c.id)+'"><span>'+certBadge(c.status)+'</span><span class="rt">'+esc(c.name)+'</span><span class="rs">'+(c.target?"Target "+shortDate(c.target):"")+"</span></button>").join("")+"</div>":'<p class="empty">Nothing planned yet. The Certifications section shows which credentials each role track asks for.</p>')+"</section>";
@@ -490,7 +555,7 @@ function viewOverview(){
 function cardHTML(j){
   const smp=!!j.sample;
   const certs=(j.certs||"").split(",").map(s=>s.trim()).filter(Boolean);
-  return '<article class="card'+(smp?" sample":"")+'" '+(smp?"":'draggable="true"')+' data-id="'+esc(j.id)+'">'+
+  return '<article class="card'+(smp?" sample":"")+'" '+(smp||UI.layout==="list"?"":'draggable="true"')+' data-id="'+esc(j.id)+'">'+
   '<button class="ct" data-open="jobs:'+esc(j.id)+'"><b>'+esc(j.company)+"</b><span>"+esc(j.role)+"</span></button>"+
   '<div class="meta">'+(j.location?"<span>"+esc(j.location)+"</span>":"")+(j.package!==""&&j.package!=null?'<span class="num">₹'+esc(j.package)+" LPA</span>":"")+(smp?'<span class="badge">Sample</span>':"")+"</div>"+
   (certs.length?'<div class="chips">'+certs.map(c=>'<span class="chip">'+esc(c)+"</span>").join("")+"</div>":"")+
@@ -498,18 +563,24 @@ function cardHTML(j){
   '<div class="cfoot"><select aria-label="Move '+esc(j.company)+' to a stage" data-move="'+esc(j.id)+'" '+(smp?"disabled":"")+">"+STAGES.map(s=>'<option value="'+s.id+'"'+(s.id===(j.stage||"wishlist")?" selected":"")+">"+s.name+"</option>").join("")+"</select>"+
   (safeUrl(j.link)?'<a href="'+esc(j.link)+'" target="_blank" rel="noopener noreferrer">Posting</a>':"")+"</div></article>";
 }
-function boardHTML(){
+function resultsHTML(){
   const q=UI.q.trim().toLowerCase();
-  const jobs=data("jobs").filter(j=>!q||[j.company,j.role,j.location,j.certs].join(" ").toLowerCase().includes(q));
-  return STAGES.map(st=>{
+  const jobs=data("jobs").filter(j=>!UI.stage||j.stage===UI.stage).filter(j=>!q||[j.company,j.role,j.location,j.certs].join(" ").toLowerCase().includes(q));
+  if(!jobs.length)return '<p class="panel">No applications found. '+(q||UI.stage?'<button class="btn small" data-reset>Clear filters</button>':'Use Add application to get started.')+'</p>';
+  if(UI.layout==="list")return '<div class="compact">'+jobs.sort(byDate).map(cardHTML).join("")+'</div>';
+  return '<div class="board">'+STAGES.filter(st=>!UI.stage||st.id===UI.stage).map(st=>{
     const items=jobs.filter(j=>(j.stage||"wishlist")===st.id).sort(byDate);
     return '<section class="col" data-col="'+st.id+'" aria-label="'+st.name+'"><header><span class="dot" style="background:var(--'+st.v+')"></span><h3>'+st.name+'</h3><span class="num cnt">'+items.length+'</span></header><div class="stack">'+(items.map(cardHTML).join("")||'<p class="empty">Nothing here</p>')+"</div></section>";
-  }).join("");
+  }).join("")+"</div>";
 }
 function viewPipeline(){
-  return head("Pipeline","Drag a card between stages, or use the stage menu on the card.",
-    '<input type="search" id="pl-q" placeholder="Search company, role, city" aria-label="Search applications" value="'+esc(UI.q)+'"><button class="btn primary" data-add="jobs">Add application</button>')+
-  '<div class="board" id="board">'+boardHTML()+"</div>";
+  const stages=STAGES.map(s=>'<option value="'+s.id+'" '+(UI.stage===s.id?"selected":"")+'>'+s.name+'</option>').join("");
+  const modes=["board","list"].map(m=>'<button class="btn" data-layout="'+m+'" aria-pressed="'+(m===UI.layout)+'">'+(m==="board"?"Board":"List")+'</button>').join("");
+  return head("Pipeline",UI.layout==="board"?"Drag cards or use the stage menu to move applications.":"Sorted by next step date, with undated applications last.",
+    '<button class="btn primary" data-add="jobs">+ Add application</button>')+
+    '<div class="tools filters"><input type="search" id="pl-q" placeholder="Search company, role, city" aria-label="Search applications" value="'+esc(UI.q)+'">'+
+    '<select id="pl-stage" aria-label="Filter by stage"><option value="">All stages</option>'+stages+'</select>'+modes+'</div>'+
+    '<div id="results">'+resultsHTML()+"</div>";
 }
 function certBadge(s){const m={"Planning":"","Studying":"info","Exam booked":"warn","Passed":"good"};return '<span class="badge '+(m[s]||"")+'">'+esc(s||"Planning")+"</span>"}
 function viewCerts(){
@@ -712,10 +783,10 @@ async function submitEditor(){
   }
   const rec=Object.assign({},ED.base||{},out,{id:ED.id||newId(),updatedAt:Date.now()});
   try{
-    if(S.sampleMode)await Store.setMeta({samplesCleared:true});
+    if(S.sampleMode&&Store.kind==="db")await Store.setMeta({samplesCleared:true});
     await Store.save(ED.kind,rec);
     $("#dlg").close();toast("Saved");
-  }catch(e){$("#ed-err").textContent="Could not save. Check your connection and try again."}
+  }catch(e){$("#ed-err").textContent=Store.kind==="local"?(e.name==="Error"?e.message:"Could not save. Check browser storage access and free space."):"Could not save. Check your connection and try again."}
 }
 async function deleteEditor(){
   try{await Store.remove(ED.kind,ED.id);$("#dlg").close();toast("Deleted")}
@@ -730,15 +801,27 @@ async function moveJob(id,stage){
 /* ---------- events ---------- */
 document.addEventListener("click",async e=>{
   const t=e.target;
+  const stage=t.closest("[data-stage]");
+  if(stage&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey){UI.stage=stage.dataset.stage;UI.q="";return}
+  if(t.closest("[data-reset]")){UI.stage=UI.q="";render(true);$("#pl-q").focus();return}
+  const choice=t.closest("[data-layout],[data-agenda]");
+  if(choice){
+    const key=choice.hasAttribute("data-layout")?"layout":"agenda";
+    UI[key]=choice.dataset[key];render(true);
+    $('[data-'+key+'][aria-pressed="true"]').focus({preventScroll:true});return;
+  }
   const open=t.closest("[data-open]");
   if(open&&open.closest("#main")){const p=open.dataset.open.split(":");openEditor(p[0],p.slice(1).join(":"));return}
-  const add=t.closest("[data-add]");if(add){openEditor(add.dataset.add);return}
+  const add=t.closest("[data-add]");if(add){
+    const preset=route()==="pipeline"&&UI.stage?{stage:UI.stage}:null;
+    openEditor(add.dataset.add,null,preset);return;
+  }
   const ac=t.closest("[data-addcert]");if(ac){openEditor("certs",null,{name:ac.dataset.addcert});return}
   const tr=t.closest("[data-track]");if(tr){UI.track=tr.dataset.track;render(true);return}
   if(t.closest("[data-clear]")){try{await Store.setMeta({samplesCleared:true});toast("Samples cleared")}catch(x){toast("Could not clear. Try again.")}return}
   if(t.closest("[data-fill]")){fillFromText();return}
   if(t.closest("[data-close]")){$("#dlg").close();return}
-  if(t.closest("[data-del]")){deleteEditor();return}
+  if(t.closest("[data-del]")){if(confirm("Delete this "+FIELDS[ED.kind].label+"? This cannot be undone."))deleteEditor();return}
   if(t.closest("[data-copy]")){
     const ta=$("#"+(t.closest("[data-copy]").dataset.copy||"fq-out"));
     try{await navigator.clipboard.writeText(ta.value);toast("Query copied")}
@@ -749,10 +832,11 @@ document.addEventListener("click",async e=>{
 });
 document.addEventListener("submit",e=>{if(e.target.id==="ed-form"){e.preventDefault();submitEditor()}});
 document.addEventListener("change",e=>{
+  if(e.target.id==="pl-stage"){UI.stage=e.target.value;$("#results").innerHTML=resultsHTML();return}
   const mv=e.target.closest("[data-move]");if(mv)moveJob(mv.dataset.move,mv.value);
 });
 document.addEventListener("input",e=>{
-  if(e.target.id==="pl-q"){UI.q=e.target.value;$("#board").innerHTML=boardHTML()}
+  if(e.target.id==="pl-q"){UI.q=e.target.value;$("#results").innerHTML=resultsHTML()}
   else if(route()==="finder"&&e.target.closest("#main"))updateFinder();
 });
 document.addEventListener("change",e=>{if(route()==="finder"&&e.target.closest("#main"))updateFinder()});
