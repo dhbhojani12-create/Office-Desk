@@ -885,7 +885,7 @@ function searchShelf(){
     '<form class="tools" id="save-search"><input type="text" style="width:min(100%,280px)" maxlength="60" required aria-label="Search name" placeholder="Name these filters" id="search-name"><button class="btn">Save current filters</button></form>'+
     savedSearches().map((s,i)=>'<div class="tools saved"><button class="btn small" data-restore="'+i+'">'+esc(s.name)+'</button><span class="rs">'+esc(s.filters.loc)+' · Past '+esc(s.filters.days)+' days</span><button class="btn small" data-forget="'+i+'" aria-label="Remove '+esc(s.name)+'">Remove</button></div>').join("")+'</section>';
 }
-const authKey="offerdesk.auth.config";
+const authKey="offerdesk.google.config";
 let authClient=null,member=null,authMessage="";
 function authConfig(){
   try{
@@ -896,20 +896,20 @@ function authConfig(){
 }
 function linkedPanel(){
   const link=profileUrl(S.meta.linkedin),configured=authConfig();
-  const photo=member&&/^https:\/\/media\.licdn\.com\//i.test(member.picture||"")?
+  const photo=member&&/^https:\/\/lh[0-9]+\.googleusercontent\.com\//i.test(member.picture||"")?
     '<img width="42" height="42" alt="" referrerpolicy="no-referrer" style="border-radius:50%" src="'+esc(member.picture)+'">':"";
   return '<section class="panel" id="linked"><div class="tools">'+photo+
-    '<strong>'+esc(member?member.name||"LinkedIn member":"LinkedIn")+'</strong>'+
-    (link?'<a class="btn small" href="'+esc(link)+'" target="_blank" rel="noopener noreferrer">View my profile ↗</a>':'')+
+    '<strong>'+esc(member?member.name||member.full_name||"Google account":"My profile")+'</strong>'+
+    (link?'<a class="btn small" href="'+esc(link)+'" target="_blank" rel="noopener noreferrer">View LinkedIn ↗</a>':'')+
     '<a class="btn small" href="#finder">Jobs &amp; people</a>'+
-    (configured?'<button class="btn small" id="li-login">'+(member?"Sign out":"Sign in with LinkedIn")+'</button>':'')+
+    (configured?'<button class="btn small" id="li-login">'+(member?"Sign out":"Sign in with Google")+'</button>':'')+
     '</div><p role="status" class="rs">'+esc(authMessage)+'</p>'+
     '<details '+(link?"":"open")+'><summary>'+(link?"Edit profile link":"Link my LinkedIn profile")+'</summary>'+
     '<form class="tools" id="li-profile"><input type="url" aria-label="My LinkedIn profile URL" style="flex:1 1 240px" placeholder="https://www.linkedin.com/in/your-name/" value="'+esc(link)+'" id="li-url" required><button class="btn primary">Save profile</button>'+
     (link?'<button class="btn" type="button" id="li-remove">Unlink</button>':'')+'</form></details>'+
     '<p class="rs">'+(Store.kind==="db"?"Workspace saved to your existing account.":"Workspace saved in this browser.")+' Signing in applies to this tab. It displays your name and photo when available. It does not sync or lock your records.</p>'+
-    (!member?'<details><summary>LinkedIn sign-in setup</summary><p>Enable LinkedIn (OIDC) in <a href="https://supabase.com/dashboard" target="_blank" rel="noopener noreferrer">Supabase</a>. Use its callback URL in your <a href="https://www.linkedin.com/developers/apps" target="_blank" rel="noopener noreferrer">LinkedIn developer app</a>. Allow this redirect in Supabase</p><code>'+esc(location.origin+location.pathname)+'</code>'+
-    '<p>Use only your own project and its public key. Never enter a secret here.</p><form id="li-config" class="tools"><label class="f">Project reference<input id="li-ref" type="text" required pattern="[a-z0-9]{20}" value="'+esc(configured?.ref)+'"></label><label class="f">Publishable key<input id="li-key" type="text" required pattern="sb_publishable_[a-zA-Z0-9_\\-]+" placeholder="sb_publishable_…" value="'+esc(configured?.key)+'"></label><button class="btn">Enable sign-in</button>'+(configured?'<button type="button" class="btn" id="li-disable">Disable sign-in</button>':'')+'</form></details>':'')+'</section>';
+    (!member?'<details><summary>Google sign-in setup</summary><p>Open Authentication → Sign In / Providers → Google in <a href="https://supabase.com/dashboard" target="_blank" rel="noopener noreferrer">Supabase</a>. Add its callback URL as an authorized redirect URI for a Web application in <a href="https://console.cloud.google.com/auth/clients" target="_blank" rel="noopener noreferrer">Google Auth Platform</a>. Save the Google client ID and secret in Supabase and enable Google. Under Authentication → URL Configuration, add this redirect URL in Supabase</p><code>'+esc(location.origin+location.pathname)+'</code>'+
+    '<p>Use only your own project and its public key. Never enter a secret here.</p><form id="li-config" class="tools"><label class="f">Project reference<input id="li-ref" type="text" required pattern="[a-z0-9]{20}" value="'+esc(configured?.ref)+'"></label><label class="f">Publishable key<input id="li-key" type="text" required pattern="sb_publishable_[a-zA-Z0-9_\\-]+" placeholder="sb_publishable_…" value="'+esc(configured?.key)+'"></label><button class="btn">Enable Google sign-in</button>'+(configured?'<button type="button" class="btn" id="li-disable">Disable sign-in</button>':'')+'</form></details>':'')+'</section>';
 }
 async function beginAuth(){
   const config=authConfig();
@@ -917,11 +917,11 @@ async function beginAuth(){
   try{
     const {createClient}=await import("https://esm.sh/@supabase/supabase-js@2.57.4");
     authClient=createClient("https://"+config.ref+".supabase.co",config.key,{auth:{
-      flowType:"pkce",storage:sessionStorage,detectSessionInUrl:false
+      flowType:"pkce",storageKey:"offerdesk-google-"+config.ref,storage:sessionStorage,detectSessionInUrl:false
     }});
     authClient.auth.onAuthStateChange((event,session)=>{
       const user=session?.user;
-      member=user?.app_metadata?.provider==="linkedin_oidc"?user.user_metadata:null;
+      member=user?.app_metadata?.provider==="google"?user.user_metadata:null;
       if(event==="SIGNED_IN"||event==="SIGNED_OUT")authMessage="";
       refreshLinked();
     });
@@ -985,7 +985,7 @@ document.addEventListener("click",async e=>{
     try{
       t.blur();
       const {error}=member?await authClient.auth.signOut({scope:"local"}):
-        await authClient.auth.signInWithOAuth({provider:"linkedin_oidc",options:{redirectTo:location.origin+location.pathname}});
+        await authClient.auth.signInWithOAuth({provider:"google",options:{redirectTo:location.origin+location.pathname}});
       if(error)throw error;
     }catch{toast("Could not complete sign-in or sign-out. Please retry.")}
   }
