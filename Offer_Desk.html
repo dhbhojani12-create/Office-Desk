@@ -1,0 +1,777 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Offer Desk</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="claude:search" content="A job-search workspace for finance careers. Track applications on a six-stage board, plan certifications such as CFA, FRM and CA against role tracks with indicative pay ranges, build Boolean queries for LinkedIn people search, and log networking contacts with follow-up dates. Looks like a tidy job tracker or kanban board with a teal accent. Also called a job hunt CRM or application tracker.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+/* Layout: left rail with navigation on wide screens, tab strip on phones; one working surface per view.
+   Palette: cool paper grey, ink blue-black, one deep teal accent; semantic good/warn/bad kept separate. */
+:root{
+  --bg:#EEF1F4; --surface:#FFFFFF; --surface-2:#F5F7F9; --line:#D8DEE5; --line-strong:#BFC8D2;
+  --ink:#101B26; --muted:#566574; --accent:#0B6E5F; --accent-ink:#FFFFFF; --accent-soft:#DCEFEA;
+  --good:#1D7A43; --good-soft:#E0F2E6; --warn:#8F5600; --warn-soft:#FBEBD0; --bad:#B3261E; --bad-soft:#F9E0DE;
+  --s1:#7D8A98; --s2:#2F6BD9; --s3:#7C56C4; --s4:#B7791F; --s5:#1D7A43; --s6:#5D6975;
+  --f-sans:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --f-mono:"IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --r:8px;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#0C1217; --surface:#131C23; --surface-2:#18232B; --line:#25343F; --line-strong:#364855;
+    --ink:#E6EDF3; --muted:#93A3B2; --accent:#3FC4AB; --accent-ink:#04211C; --accent-soft:#12342E;
+    --good:#5FD38A; --good-soft:#12301E; --warn:#F0B35A; --warn-soft:#38290F; --bad:#FF8F85; --bad-soft:#3A1816;
+    --s1:#8D9AA8; --s2:#6D9BF5; --s3:#A98AE8; --s4:#E0A94C; --s5:#5FD38A; --s6:#7F8C99;
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0C1217; --surface:#131C23; --surface-2:#18232B; --line:#25343F; --line-strong:#364855;
+  --ink:#E6EDF3; --muted:#93A3B2; --accent:#3FC4AB; --accent-ink:#04211C; --accent-soft:#12342E;
+  --good:#5FD38A; --good-soft:#12301E; --warn:#F0B35A; --warn-soft:#38290F; --bad:#FF8F85; --bad-soft:#3A1816;
+  --s1:#8D9AA8; --s2:#6D9BF5; --s3:#A98AE8; --s4:#E0A94C; --s5:#5FD38A; --s6:#7F8C99;
+  color-scheme:dark;
+}
+*,*::before,*::after{box-sizing:border-box}
+body{
+  margin:0; background:var(--bg); color:var(--ink); font:14px/1.5 var(--f-sans);
+  padding-left:max(16px,env(safe-area-inset-left,0px)); padding-right:max(16px,env(safe-area-inset-right,0px));
+  padding-block:20px 56px; -webkit-text-size-adjust:100%;
+}
+h1,h2,h3,p{margin:0}
+button,input,select,textarea{font:inherit;color:inherit}
+a{color:var(--accent)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.num{font-family:var(--f-mono);font-variant-numeric:tabular-nums}
+.muted{color:var(--muted)}
+
+.app{max-width:1280px;margin:0 auto;display:grid;grid-template-columns:196px minmax(0,1fr);gap:28px;align-items:start}
+.rail{display:flex;flex-direction:column;gap:18px;min-width:0}
+.brand{display:flex;flex-direction:column;gap:2px}
+.brand b{font-size:17px;font-weight:600;letter-spacing:-.01em}
+.brand span{font-size:12px;color:var(--muted)}
+.nav{display:flex;flex-direction:column;gap:2px}
+.nav a{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 10px;border-radius:6px;color:var(--muted);text-decoration:none;font-weight:500}
+.nav a:hover{background:var(--surface-2);color:var(--ink)}
+.nav a[aria-current="page"]{background:var(--accent-soft);color:var(--accent)}
+.nav .n{font-family:var(--f-mono);font-size:12px}
+.store{font-size:12px;color:var(--muted);display:flex;align-items:center;gap:6px}
+.store i{width:7px;height:7px;border-radius:50%;background:var(--s1);display:inline-block}
+.store[data-k="db"] i,.store[data-k="local"] i{background:var(--good)}
+.store[data-k="fail"] i{background:var(--bad)}
+@media (max-width:860px){
+  .app{grid-template-columns:minmax(0,1fr);gap:14px}
+  .rail{gap:10px}
+  .nav{flex-direction:row;overflow-x:auto;gap:4px;padding-bottom:2px;scrollbar-width:thin}
+  .nav a{white-space:nowrap;flex:none}
+  .rail-top{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}
+}
+
+main{min-width:0;display:flex;flex-direction:column;gap:18px}
+.head{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap}
+.head h1{font-size:22px;font-weight:600;letter-spacing:-.015em;text-wrap:balance}
+.head p{color:var(--muted);margin-top:2px;max-width:62ch}
+.tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:8px 12px;border:1px solid var(--line-strong);border-radius:6px;background:var(--surface);cursor:pointer;font-weight:500;text-decoration:none;color:var(--ink);line-height:1.2}
+.btn:hover{background:var(--surface-2)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn.primary:hover{filter:brightness(1.06)}
+.btn.danger{color:var(--bad);border-color:var(--bad)}
+.btn.small{padding:5px 9px;font-size:13px}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+input[type=text],input[type=search],input[type=url],input[type=number],input[type=date],select,textarea{
+  width:100%;min-width:0;padding:8px 10px;border:1px solid var(--line-strong);border-radius:6px;background:var(--surface);
+}
+textarea{resize:vertical;min-height:72px}
+input[type=search]{width:min(260px,100%)}
+label.f{display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:500;color:var(--muted);min-width:0}
+label.f.wide{grid-column:1/-1}
+
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:16px;min-width:0}
+.panel h2{font-size:14px;font-weight:600;margin-bottom:12px}
+.eyebrow{font-size:11px;font-weight:500;letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}
+.banner{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 14px;border-radius:var(--r);background:var(--warn-soft);color:var(--warn);border:1px solid var(--warn)}
+.banner span{color:var(--ink)}
+
+.badge{display:inline-flex;align-items:center;padding:2px 7px;border-radius:4px;font-size:12px;font-weight:500;background:var(--surface-2);color:var(--muted);white-space:nowrap}
+.badge.good{background:var(--good-soft);color:var(--good)}
+.badge.warn{background:var(--warn-soft);color:var(--warn)}
+.badge.bad{background:var(--bad-soft);color:var(--bad)}
+.badge.info{background:var(--accent-soft);color:var(--accent)}
+.chips{display:flex;flex-wrap:wrap;gap:4px}
+.chip{padding:1px 6px;border:1px solid var(--line-strong);border-radius:4px;font-size:12px;font-family:var(--f-mono);color:var(--muted)}
+
+/* overview */
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.stat{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:12px 14px;display:flex;flex-direction:column;gap:4px}
+.stat .v{font-family:var(--f-mono);font-size:26px;font-weight:500;line-height:1.1}
+.two{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:14px}
+@media (max-width:980px){.two{grid-template-columns:minmax(0,1fr)}}
+.list{display:flex;flex-direction:column}
+.row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;padding:9px 0;border-top:1px solid var(--line);text-align:left;background:none;border-left:0;border-right:0;border-bottom:0;width:100%;cursor:pointer}
+.list .row:first-child{border-top:0}
+.row:hover .rt{text-decoration:underline}
+.rt{font-weight:500;overflow-wrap:anywhere}
+.rs{font-size:12px;color:var(--muted)}
+.due{min-width:84px;display:flex}
+.frow{display:grid;grid-template-columns:84px minmax(0,1fr) 28px;gap:10px;align-items:center;padding:5px 0}
+.ftrack{height:10px;background:var(--surface-2);border-radius:3px;overflow:hidden}
+.ftrack i{display:block;height:100%;background:var(--c);border-radius:3px}
+.empty{color:var(--muted);font-size:13px;padding:8px 0}
+
+/* pipeline */
+.board{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(252px,1fr);gap:10px;overflow-x:auto;padding-bottom:8px;scroll-snap-type:x proximity;min-width:0}
+.col{background:var(--surface-2);border:1px solid var(--line);border-radius:var(--r);padding:10px;display:flex;flex-direction:column;gap:8px;min-width:0;scroll-snap-align:start;min-height:180px}
+.col.over{border-color:var(--accent);background:var(--accent-soft)}
+.col header{display:flex;align-items:center;gap:8px}
+.col h3{font-size:13px;font-weight:600;flex:1}
+.dot{width:9px;height:9px;border-radius:50%;flex:none}
+.cnt{font-size:12px;color:var(--muted)}
+.stack{display:flex;flex-direction:column;gap:8px;min-width:0}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:10px;display:flex;flex-direction:column;gap:7px;min-width:0}
+.card[draggable="true"]{cursor:grab}
+.card.sample{border-style:dashed}
+.ct{display:block;text-align:left;background:none;border:0;padding:0;cursor:pointer;width:100%}
+.ct b{display:block;font-weight:600;overflow-wrap:anywhere}
+.ct span{display:block;color:var(--muted);font-size:13px;overflow-wrap:anywhere}
+.ct:hover b{text-decoration:underline}
+.meta{font-size:12px;color:var(--muted);display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.next{font-size:12px;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.cfoot{display:flex;gap:8px;align-items:center;justify-content:space-between;border-top:1px solid var(--line);padding-top:7px}
+.cfoot select{width:auto;padding:3px 6px;font-size:12px}
+.cfoot a{font-size:12px}
+
+/* certifications */
+.tabs{display:flex;gap:6px;flex-wrap:wrap}
+.tab{padding:7px 11px;border:1px solid var(--line-strong);background:var(--surface);border-radius:6px;cursor:pointer;font-weight:500}
+.tab[aria-selected="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.cols3{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}
+.cred{padding:9px 0;border-top:1px solid var(--line);display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px}
+.cred:first-of-type{border-top:0}
+.cred .nm{font-weight:600}
+.cred p{grid-column:1/-1;color:var(--muted);font-size:13px}
+.pay{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-top:1px solid var(--line);align-items:baseline}
+.pay:first-of-type{border-top:0}
+.pay .num{font-weight:500;white-space:nowrap}
+.src{font-size:12px;color:var(--muted);display:flex;gap:6px 12px;flex-wrap:wrap;margin-top:10px}
+.plan{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:6px 14px;align-items:center;padding:9px 0;border-top:1px solid var(--line)}
+.plan:first-of-type{border-top:0}
+
+/* network */
+.contact{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) auto auto;gap:6px 14px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+.contact:first-of-type{border-top:0}
+@media (max-width:760px){.contact{grid-template-columns:minmax(0,1fr) auto}.contact .chips{grid-column:1/-1}}
+
+/* finder */
+.finder{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:14px;align-items:start}
+@media (max-width:980px){.finder{grid-template-columns:minmax(0,1fr)}}
+.form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media (max-width:520px){.form{grid-template-columns:minmax(0,1fr)}}
+fieldset{border:0;padding:0;margin:0;grid-column:1/-1;display:flex;flex-direction:column;gap:6px;min-width:0}
+legend{font-size:12px;font-weight:500;color:var(--muted);padding:0;margin-bottom:6px}
+.checks{display:flex;flex-wrap:wrap;gap:6px}
+.checks label{display:inline-flex;align-items:center;gap:6px;padding:5px 9px;border:1px solid var(--line-strong);border-radius:6px;cursor:pointer;background:var(--surface)}
+.checks label:has(input:checked){background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
+.query{font-family:var(--f-mono);font-size:13px;line-height:1.6;min-height:112px}
+.steps{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;color:var(--ink)}
+.steps li span{color:var(--muted)}
+
+/* dialog + toast */
+dialog{border:1px solid var(--line-strong);border-radius:10px;background:var(--surface);color:var(--ink);padding:0;width:min(580px,calc(100vw - 32px));max-height:calc(100dvh - 32px)}
+dialog::backdrop{background:rgba(6,12,16,.55)}
+.dlg{display:flex;flex-direction:column;max-height:calc(100dvh - 34px)}
+.dlg header{padding:16px 18px 0;display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.dlg h2{font-size:17px;font-weight:600}
+.dlg .body{padding:14px 18px;overflow:auto}
+.dlg footer{display:flex;gap:8px;justify-content:space-between;padding:12px 18px 16px;border-top:1px solid var(--line);flex-wrap:wrap}
+.dlg .err{color:var(--bad);font-size:13px;min-height:1.2em}
+.toast{position:fixed;left:max(16px,env(safe-area-inset-left,0px));bottom:calc(16px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--bg);padding:9px 14px;border-radius:6px;font-size:13px;opacity:0;transform:translateY(8px);transition:opacity .18s,transform .18s;pointer-events:none;z-index:50;max-width:calc(100vw - 32px)}
+.toast.on{opacity:1;transform:none}
+@media (prefers-reduced-motion:reduce){.toast{transition:none}}
+</style>
+
+<div class="app">
+  <aside class="rail">
+    <div class="rail-top">
+      <div class="brand"><b>Offer Desk</b><span>Finance job search</span></div>
+      <div class="store" id="store" data-k="pending" role="status"><i></i><span>Connecting</span></div>
+    </div>
+    <nav class="nav" id="nav" aria-label="Sections"></nav>
+  </aside>
+  <main id="main" aria-live="polite"></main>
+</div>
+
+<dialog id="dlg" aria-labelledby="dlg-title"></dialog>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+"use strict";
+/* ---------- helpers ---------- */
+const $=(s,r=document)=>r.querySelector(s);
+const $$=(s,r=document)=>Array.from(r.querySelectorAll(s));
+const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const pad=n=>String(n).padStart(2,"0");
+const fmtDate=d=>d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate());
+const addDays=n=>{const d=new Date();d.setDate(d.getDate()+n);return fmtDate(d)};
+function diffDays(s){
+  if(!s)return null; const p=s.split("-").map(Number); if(p.length!==3||p.some(isNaN))return null;
+  const t=new Date(); const a=new Date(p[0],p[1]-1,p[2]); const b=new Date(t.getFullYear(),t.getMonth(),t.getDate());
+  return Math.round((a-b)/864e5);
+}
+function shortDate(s){const p=s.split("-").map(Number);return new Date(p[0],p[1]-1,p[2]).toLocaleDateString("en-IN",{day:"numeric",month:"short"})}
+function due(s){
+  const n=diffDays(s); if(n===null)return null;
+  if(n<0)return {t:(-n)+"d overdue",c:"bad"};
+  if(n===0)return {t:"Today",c:"warn"};
+  if(n<=7)return {t:"In "+n+"d",c:"warn"};
+  return {t:shortDate(s),c:""};
+}
+const dueBadge=s=>{const d=due(s);return d?'<span class="badge '+d.c+'">'+esc(d.t)+"</span>":""};
+const newId=()=>{try{return "x"+crypto.randomUUID().replace(/-/g,"").slice(0,18)}catch(e){return "x"+Date.now().toString(36)+Math.random().toString(36).slice(2,8)}};
+const safeUrl=u=>/^https:\/\//i.test(u||"");
+const byDate=(a,b)=>(a.nextDate||"9999").localeCompare(b.nextDate||"9999");
+let toastT;
+function toast(m){const t=$("#toast");t.textContent=m;t.classList.add("on");clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove("on"),2600)}
+
+/* ---------- reference data ---------- */
+const STAGES=[
+  {id:"wishlist",name:"Wishlist",v:"s1"},{id:"applied",name:"Applied",v:"s2"},{id:"screening",name:"Screening",v:"s3"},
+  {id:"interview",name:"Interview",v:"s4"},{id:"offer",name:"Offer",v:"s5"},{id:"closed",name:"Closed",v:"s6"}
+];
+const SRC={
+  cfaIndia:{label:"CFA Institute, India impact study 2026",url:"https://www.cfainstitute.org/en/research/impact-assessment-india"},
+  cfaTalent:{label:"CFA Institute, India talent report 2025",url:"https://www.cfainstitute.org/sites/default/files/india-talent-report.pdf"},
+  quint:{label:"QuintEdge, finance career options",url:"https://quintedge.com/finance-career-options/"},
+  learn:{label:"Learnsignal, top finance jobs in India 2026",url:"https://www.learnsignal.com/blog/top-finance-jobs-india-2026/"},
+  pw:{label:"Physics Wallah, CFA salary in India 2026",url:"https://www.pw.live/cfa/exams/cfa-salary-in-india"}
+};
+const TRACKS=[
+  {id:"invest",name:"Investment & research",blurb:"Investment banking, equity research and portfolio management.",
+   creds:[
+    {n:"CFA",r:"Primary",d:"Treated as close to mandatory for serious portfolio management. In a 2025 survey, 54% of Indian employers said they look for an MBA plus the charter."},
+    {n:"MBA (Finance)",r:"Supporting",d:"Adds leadership and cross-functional range. Strongest when paired with the CFA."},
+    {n:"CA",r:"Supporting",d:"Adds statement and valuation depth for banking and research seats."}],
+   pay:[["CFA holders, entry level","₹6–8 LPA"],["CFA holders, mid to senior","₹20–40+ LPA"],["Charterholders with 8+ years","Over 70% earn above ₹40 lakh"]],
+   emp:["JPMorgan Chase","RBC","UBS","Bank of America","Morgan Stanley","DBS","ING","AllianceBernstein"],
+   src:["cfaTalent","cfaIndia","pw","quint"]},
+  {id:"risk",name:"Risk management",blurb:"Credit, market and enterprise risk in banks and lenders.",
+   creds:[
+    {n:"FRM",r:"Primary",d:"The gold standard for risk roles. Banks look for Basel knowledge, VaR modelling and stress testing."},
+    {n:"CFA",r:"Supporting",d:"Adds breadth across investments and portfolio risk."},
+    {n:"CA",r:"Supporting",d:"Valued in credit and regulatory risk teams."}],
+   pay:[["Entry-level risk analyst","₹10–14 LPA"],["Mid-career manager, FRM, 4–6 years","₹18–25 LPA"],["Senior risk head or CRO","₹30–35+ LPA"]],
+   emp:["HDFC Bank","ICICI Bank","SBI","Kotak Mahindra Bank","International banks in India"],
+   src:["quint","learn"]},
+  {id:"corp",name:"Corporate finance & leadership",blurb:"Controller, finance head and CFO routes in companies.",
+   creds:[
+    {n:"CA",r:"Primary",d:"The most common qualification for CFOs in India."},
+    {n:"MBA (Finance)",r:"Supporting",d:"Adds strategic breadth, mainly from a top institute."},
+    {n:"CFA",r:"Supporting",d:"Increasingly valued for capital allocation and investor-facing roles."},
+    {n:"ACCA",r:"Supporting",d:"Increasingly valued, especially in multinational subsidiaries."}],
+   pay:[["Senior finance leadership, 10–15+ years","₹30–100+ LPA"]],
+   emp:["Listed Indian companies","MNC Indian subsidiaries","Funded startups"],
+   src:["learn","quint"]},
+  {id:"fpa",name:"FP&A & business partnering",blurb:"Planning, forecasting and finance business partner roles.",
+   creds:[
+    {n:"US CMA",r:"Primary",d:"Management accounting focus that matches planning and analysis work."},
+    {n:"ACCA",r:"Primary",d:"Common in multinational finance teams."},
+    {n:"CA",r:"Supporting",d:"Accepted across finance functions."},
+    {n:"MBA (Finance)",r:"Supporting",d:"Helps the move into business partner and leadership roles."}],
+   pay:[["FP&A manager or finance business partner","₹12–25 LPA"]],
+   emp:["Multinational finance teams","Large Indian corporates","Global capability centres"],
+   src:["learn"]},
+  {id:"tax",name:"Tax, audit & advisory",blurb:"Tax, transfer pricing and Big 4 partner tracks.",
+   creds:[
+    {n:"CA",r:"Primary",d:"The core qualification for audit, taxation and advisory."},
+    {n:"US CPA",r:"Supporting",d:"Relevant for US tax work."},
+    {n:"LLB",r:"Supporting",d:"Useful for transfer pricing and tax litigation."},
+    {n:"ACCA",r:"Supporting",d:"An alternative route in international audit firms."}],
+   pay:[["Tax manager or transfer pricing specialist","₹10–25 LPA"],["Big 4 equity partner, 10–15 years","₹40–100+ LPA"]],
+   emp:["Deloitte","PwC","EY","KPMG India"],
+   src:["learn"]}
+];
+const ROLE_PRESETS=[
+  {id:"",name:"Any role",titles:[]},
+  {id:"er",name:"Equity research",titles:["Equity Research","Research Analyst","Research Associate"]},
+  {id:"ib",name:"Investment banking",titles:["Investment Banking","Investment Banker","Capital Markets","M&A"]},
+  {id:"pm",name:"Portfolio management",titles:["Portfolio Manager","Fund Manager","Investment Analyst"]},
+  {id:"risk",name:"Risk management",titles:["Risk Manager","Credit Risk","Market Risk","Risk Analyst"]},
+  {id:"corp",name:"Finance controller / CFO",titles:["Finance Controller","Head of Finance","Finance Director","CFO"]},
+  {id:"fpa",name:"FP&A",titles:["FP&A","Finance Business Partner","Financial Planning and Analysis"]},
+  {id:"tax",name:"Tax & transfer pricing",titles:["Tax Manager","Transfer Pricing","Tax Director"]}
+];
+const INDUSTRIES={
+  "":["Any industry",[]],
+  bank:["Banking",["Banking","Bank"]],
+  nbfc:["NBFC & lending",["NBFC","Lending"]],
+  amc:["Asset management",["Asset Management","Mutual Fund"]],
+  ib:["Investment banking & capital markets",["Investment Banking","Capital Markets"]],
+  ins:["Insurance",["Insurance"]],
+  fin:["Fintech",["Fintech","Payments"]],
+  con:["Consulting & Big 4",["Consulting","Advisory"]],
+  it:["IT & technology",["Software","Technology"]],
+  mfg:["Manufacturing",["Manufacturing"]],
+  fmcg:["FMCG & retail",["FMCG","Retail"]],
+  pharma:["Pharma & healthcare",["Pharma","Healthcare"]],
+  infra:["Infrastructure & real estate",["Infrastructure","Real Estate"]]
+};
+const CERT_TERMS={
+  "CFA":["CFA","\"Chartered Financial Analyst\""],
+  "FRM":["FRM","\"Financial Risk Manager\""],
+  "CA":["\"Chartered Accountant\"","CA"],
+  "ACCA":["ACCA"],
+  "US CPA":["CPA"],
+  "US CMA":["CMA"],
+  "CFP":["CFP"],
+  "NISM":["NISM"]
+};
+const CERT_NAMES=["CFA Level 1","CFA Level 2","CFA Level 3","FRM Part 1","FRM Part 2","CA Final","ACCA","US CPA","US CMA","CFP","NISM Series VIII","NISM Series XV"];
+
+/* ---------- sample entries (shown until the first real save) ---------- */
+function makeSamples(){
+  const S1=o=>Object.assign({sample:true},o);
+  return {
+    jobs:[
+      S1({id:"s-j1",company:"Example Bank Ltd",role:"Risk Associate",location:"Mumbai",stage:"interview",package:18,certs:"FRM",nextStep:"Case round with the risk head",nextDate:addDays(3),notes:"Sample entry."}),
+      S1({id:"s-j2",company:"Sample AMC",role:"Equity Research Analyst",location:"Mumbai",stage:"applied",package:14,certs:"CFA Level 2",nextStep:"Follow up with recruiter",nextDate:addDays(5),notes:"Sample entry."}),
+      S1({id:"s-j3",company:"Illustrative Capital",role:"Investment Banking Analyst",location:"Mumbai",stage:"screening",package:16,certs:"CFA",nextStep:"HR screening call",nextDate:addDays(1),notes:"Sample entry."}),
+      S1({id:"s-j4",company:"Sample Advisory LLP",role:"Tax Manager",location:"Bengaluru",stage:"wishlist",package:15,certs:"CA",nextStep:"Tailor the resume",nextDate:addDays(7),notes:"Sample entry."}),
+      S1({id:"s-j5",company:"Example Corp",role:"FP&A Manager",location:"Pune",stage:"offer",package:22,certs:"US CMA, ACCA",nextStep:"Reply to the offer",nextDate:addDays(2),notes:"Sample entry."}),
+      S1({id:"s-j6",company:"Sample Fintech",role:"Finance Controller",location:"Remote",stage:"closed",package:25,certs:"CA",nextStep:"",nextDate:"",notes:"Sample entry."})
+    ],
+    contacts:[
+      S1({id:"s-c1",name:"Sample contact A",title:"Risk Manager",company:"Example Bank Ltd",certs:"FRM, CA",source:"LinkedIn search",status:"Messaged",followUp:addDays(4),notes:"Sample entry."}),
+      S1({id:"s-c2",name:"Sample contact B",title:"Equity Research Associate",company:"Sample AMC",certs:"CFA",source:"Alumni",status:"Replied",followUp:addDays(1),notes:"Sample entry."}),
+      S1({id:"s-c3",name:"Sample contact C",title:"Finance Controller",company:"Example Corp",certs:"CA, ACCA",source:"Referral",status:"Call done",followUp:"",notes:"Sample entry."}),
+      S1({id:"s-c4",name:"Sample contact D",title:"Portfolio Analyst",company:"Sample AMC",certs:"CFA, MBA",source:"LinkedIn search",status:"To contact",followUp:addDays(6),notes:"Sample entry."})
+    ],
+    certs:[
+      S1({id:"s-p1",name:"FRM Part 1",status:"Studying",target:addDays(60),notes:"Sample entry."}),
+      S1({id:"s-p2",name:"NISM Series VIII",status:"Planning",target:addDays(120),notes:"Sample entry."})
+    ]
+  };
+}
+const SAMPLE=makeSamples();
+
+/* ---------- state + storage ---------- */
+const KINDS=["jobs","contacts","certs"];
+const S={jobs:[],contacts:[],certs:[],meta:{},ready:false,sampleMode:false,slow:false,lsFail:false};
+const loaded={jobs:false,contacts:false,certs:false,meta:false};
+const UI={q:"",track:"invest",finder:{role:"risk",custom:"",certs:["FRM"],mode:"any",loc:"Mumbai",co:"",ex:"",locKw:false,ind:"",days:"7",certJobs:false}};
+const data=k=>S.sampleMode?SAMPLE[k]:S[k];
+function recalc(){
+  S.sampleMode=S.ready&&!S.meta.samplesCleared&&!S.jobs.length&&!S.contacts.length&&!S.certs.length;
+}
+const strip=o=>{const c=Object.assign({},o);delete c.id;delete c.sample;return c};
+const LS_KEY="offerdesk.v1";
+const Store={
+  kind:"pending",base:null,cols:null,
+  async init(){
+    const race=(p,ms)=>Promise.race([p,new Promise(r=>setTimeout(()=>r(null),ms))]);
+    try{
+      if(window.claude&&window.claude.use){
+        const [db,user]=await Promise.all([race(window.claude.use("db"),7000),race(window.claude.use("user"),7000)]);
+        const uid=user?await user.id():null;
+        if(db&&uid){this.remote(db,uid);return}
+      }
+    }catch(e){}
+    this.local();
+  },
+  remote(db,uid){
+    this.kind="db";
+    this.base=db.doc("data/users/"+uid+"/state");
+    this.cols={};
+    const slow=setTimeout(()=>{if(!S.ready){S.slow=true;render(true)}},10000);
+    const done=()=>{if(KINDS.every(k=>loaded[k])&&loaded.meta){S.ready=true;clearTimeout(slow);S.slow=false;recalc()}render(false)};
+    KINDS.forEach(k=>{
+      this.cols[k]=this.base.collection(k);
+      this.cols[k].onSnapshot(snap=>{
+        S[k]=snap.docs.map(d=>Object.assign({},d.data(),{id:d.id}));
+        if(!snap.metadata.fromCache)loaded[k]=true;
+        recalc();done();
+      },()=>{S.slow=true;render(true)});
+    });
+    this.base.onSnapshot(snap=>{
+      S.meta=snap.exists?Object.assign({},snap.data()):{};
+      if(!snap.metadata.fromCache)loaded.meta=true;
+      recalc();done();
+    },()=>{S.slow=true;render(true)});
+  },
+  local(){
+    this.kind="local";
+    try{
+      const raw=localStorage.getItem(LS_KEY);
+      if(raw){const o=JSON.parse(raw);KINDS.forEach(k=>S[k]=Array.isArray(o[k])?o[k]:[]);S.meta=o.meta||{}}
+    }catch(e){S.lsFail=true}
+    Object.keys(loaded).forEach(k=>loaded[k]=true);
+    S.ready=true;recalc();render(true);
+  },
+  persist(){
+    try{localStorage.setItem(LS_KEY,JSON.stringify({jobs:S.jobs,contacts:S.contacts,certs:S.certs,meta:S.meta}))}
+    catch(e){S.lsFail=true}
+  },
+  async save(kind,item){
+    if(this.kind==="db"){await this.cols[kind].doc(item.id).set(strip(item));return}
+    const i=S[kind].findIndex(x=>x.id===item.id);
+    if(i>=0)S[kind][i]=item;else S[kind].push(item);
+    this.persist();recalc();render(false);
+  },
+  async remove(kind,id){
+    if(this.kind==="db"){await this.cols[kind].doc(id).delete();return}
+    S[kind]=S[kind].filter(x=>x.id!==id);
+    this.persist();recalc();render(false);
+  },
+  async setMeta(patch){
+    if(this.kind==="db"){await this.base.set(Object.assign({},S.meta,patch));return}
+    S.meta=Object.assign({},S.meta,patch);this.persist();recalc();render(false);
+  }
+};
+
+/* ---------- routing + shell ---------- */
+const ROUTES=[["overview","Overview"],["pipeline","Pipeline"],["certifications","Certifications"],["network","Network"],["finder","Jobs & people"]];
+const route=()=>{const h=location.hash.slice(1);return ROUTES.some(r=>r[0]===h)?h:"overview"};
+let mounted=null;
+function renderShell(){
+  const r=route();
+  const nJobs=data("jobs").filter(j=>j.stage!=="closed").length, nCon=data("contacts").length;
+  $("#nav").innerHTML=ROUTES.map(([id,name])=>{
+    const n=id==="pipeline"?nJobs:id==="network"?nCon:"";
+    return '<a href="#'+id+'"'+(id===r?' aria-current="page"':"")+"><span>"+name+'</span>'+(n!==""?'<span class="n">'+n+"</span>":"")+"</a>";
+  }).join("");
+  const st=$("#store");
+  const k=S.lsFail?"fail":Store.kind;
+  st.dataset.k=k;
+  st.lastElementChild.textContent=k==="db"?"Saved to your account":k==="local"?"Saved in this browser":k==="fail"?"Not saved: storage is blocked":"Connecting";
+}
+function render(force){
+  renderShell();
+  const main=$("#main"),r=route();
+  if(!S.ready){
+    main.innerHTML='<div class="panel"><h2>Loading your workspace</h2><p class="muted">'+(S.slow?"Your saved entries are taking longer than usual to load. Keep this page open, they will appear when the connection answers.":"Reading your saved entries.")+"</p></div>";
+    mounted=null;return;
+  }
+  if(r==="finder"&&mounted==="finder"&&!force)return;
+  const sc=$(".board")?$(".board").scrollLeft:0;
+  const banner=S.sampleMode&&r!=="finder"?'<div class="banner"><span>These are sample entries so you can see how the tools work. They disappear when you save your first real one.</span><button class="btn small" data-clear>Clear samples and start</button></div>':"";
+  main.innerHTML=banner+VIEWS[r]();
+  mounted=r;
+  if(r==="finder")updateFinder();
+  if(r==="pipeline"&&sc)$(".board").scrollLeft=sc;
+}
+window.addEventListener("hashchange",()=>{render(true);window.scrollTo(0,0)});
+
+/* ---------- views ---------- */
+function head(title,sub,tools){return '<div class="head"><div><h1>'+title+"</h1>"+(sub?"<p>"+sub+"</p>":"")+'</div><div class="tools">'+(tools||"")+"</div></div>"}
+function actionsList(){
+  const a=[];
+  data("jobs").forEach(j=>{if(j.nextDate&&j.stage!=="closed")a.push({date:j.nextDate,title:(j.nextStep||"Next step")+" · "+j.company,sub:j.role+" · Application",open:"jobs:"+j.id})});
+  data("contacts").forEach(c=>{if(c.followUp)a.push({date:c.followUp,title:"Follow up with "+c.name,sub:[c.title,c.company].filter(Boolean).join(" at ")+" · Contact",open:"contacts:"+c.id})});
+  return a.sort((x,y)=>x.date.localeCompare(y.date));
+}
+function viewOverview(){
+  const jobs=data("jobs"),certs=data("certs");
+  const cnt=s=>jobs.filter(j=>j.stage===s).length;
+  const act=actionsList();
+  const soon=act.filter(a=>{const n=diffDays(a.date);return n!==null&&n<=7}).length;
+  const max=Math.max(1,...STAGES.map(s=>cnt(s.id)));
+  const stats=[["Active applications",cnt("applied")+cnt("screening")+cnt("interview")],["Interviews",cnt("interview")],["Offers",cnt("offer")],["Actions due in 7 days",soon]];
+  return head("Overview","Where your search stands and what needs doing next.",'<a class="btn primary" href="#pipeline">Open pipeline</a>')+
+  '<div class="stats">'+stats.map(s=>'<div class="stat"><span class="eyebrow">'+s[0]+'</span><span class="v">'+s[1]+"</span></div>").join("")+"</div>"+
+  '<div class="two"><section class="panel"><h2>Next actions</h2><div class="list">'+
+  (act.length?act.slice(0,8).map(a=>'<button class="row" data-open="'+esc(a.open)+'"><span class="due">'+dueBadge(a.date)+'</span><span><span class="rt">'+esc(a.title)+'</span><br><span class="rs">'+esc(a.sub)+'</span></span><span class="rs">Edit</span></button>').join(""):'<p class="empty">No dated next steps yet. Add a date to an application or a contact and it shows up here.</p>')+
+  '</div></section><section class="panel"><h2>Pipeline by stage</h2>'+
+  STAGES.map(s=>'<div class="frow"><span>'+s.name+'</span><span class="ftrack"><i style="width:'+Math.round(cnt(s.id)/max*100)+'%;--c:var(--'+s.v+')"></i></span><span class="num">'+cnt(s.id)+"</span></div>").join("")+
+  "</section></div>"+
+  '<section class="panel"><h2>Certification plan</h2>'+
+  (certs.length?'<div class="list">'+certs.map(c=>'<button class="row" data-open="certs:'+esc(c.id)+'"><span>'+certBadge(c.status)+'</span><span class="rt">'+esc(c.name)+'</span><span class="rs">'+(c.target?"Target "+shortDate(c.target):"")+"</span></button>").join("")+"</div>":'<p class="empty">Nothing planned yet. The Certifications section shows which credentials each role track asks for.</p>')+"</section>";
+}
+function cardHTML(j){
+  const smp=!!j.sample;
+  const certs=(j.certs||"").split(",").map(s=>s.trim()).filter(Boolean);
+  return '<article class="card'+(smp?" sample":"")+'" '+(smp?"":'draggable="true"')+' data-id="'+esc(j.id)+'">'+
+  '<button class="ct" data-open="jobs:'+esc(j.id)+'"><b>'+esc(j.company)+"</b><span>"+esc(j.role)+"</span></button>"+
+  '<div class="meta">'+(j.location?"<span>"+esc(j.location)+"</span>":"")+(j.package!==""&&j.package!=null?'<span class="num">₹'+esc(j.package)+" LPA</span>":"")+(smp?'<span class="badge">Sample</span>':"")+"</div>"+
+  (certs.length?'<div class="chips">'+certs.map(c=>'<span class="chip">'+esc(c)+"</span>").join("")+"</div>":"")+
+  (j.nextDate||j.nextStep?'<div class="next">'+dueBadge(j.nextDate)+"<span>"+esc(j.nextStep||"")+"</span></div>":"")+
+  '<div class="cfoot"><select aria-label="Move '+esc(j.company)+' to a stage" data-move="'+esc(j.id)+'" '+(smp?"disabled":"")+">"+STAGES.map(s=>'<option value="'+s.id+'"'+(s.id===(j.stage||"wishlist")?" selected":"")+">"+s.name+"</option>").join("")+"</select>"+
+  (safeUrl(j.link)?'<a href="'+esc(j.link)+'" target="_blank" rel="noopener noreferrer">Posting</a>':"")+"</div></article>";
+}
+function boardHTML(){
+  const q=UI.q.trim().toLowerCase();
+  const jobs=data("jobs").filter(j=>!q||[j.company,j.role,j.location,j.certs].join(" ").toLowerCase().includes(q));
+  return STAGES.map(st=>{
+    const items=jobs.filter(j=>(j.stage||"wishlist")===st.id).sort(byDate);
+    return '<section class="col" data-col="'+st.id+'" aria-label="'+st.name+'"><header><span class="dot" style="background:var(--'+st.v+')"></span><h3>'+st.name+'</h3><span class="num cnt">'+items.length+'</span></header><div class="stack">'+(items.map(cardHTML).join("")||'<p class="empty">Nothing here</p>')+"</div></section>";
+  }).join("");
+}
+function viewPipeline(){
+  return head("Pipeline","Drag a card between stages, or use the stage menu on the card.",
+    '<input type="search" id="pl-q" placeholder="Search company, role, city" aria-label="Search applications" value="'+esc(UI.q)+'"><button class="btn primary" data-add="jobs">Add application</button>')+
+  '<div class="board" id="board">'+boardHTML()+"</div>";
+}
+function certBadge(s){const m={"Planning":"","Studying":"info","Exam booked":"warn","Passed":"good"};return '<span class="badge '+(m[s]||"")+'">'+esc(s||"Planning")+"</span>"}
+function viewCerts(){
+  const t=TRACKS.find(x=>x.id===UI.track)||TRACKS[0];
+  const plan=data("certs").slice().sort((a,b)=>(a.target||"9999").localeCompare(b.target||"9999"));
+  return head("Certifications","Which credentials each role track asks for, with indicative pay from public sources.")+
+  '<div class="tabs" role="tablist" aria-label="Role tracks">'+TRACKS.map(x=>'<button class="tab" role="tab" data-track="'+x.id+'" aria-selected="'+(x.id===t.id)+'">'+x.name+"</button>").join("")+"</div>"+
+  '<section class="panel"><h2>'+esc(t.name)+' <span class="muted" style="font-weight:400">· '+esc(t.blurb)+'</span></h2><div class="cols3">'+
+  "<div><div class=\"eyebrow\">Credentials</div>"+t.creds.map(c=>'<div class="cred"><span class="nm">'+esc(c.n)+'</span><span class="badge '+(c.r==="Primary"?"info":"")+'">'+c.r+"</span><p>"+esc(c.d)+'</p><button class="btn small" data-addcert="'+esc(c.n)+'" style="grid-column:1/-1;justify-self:start">Add to my plan</button></div>').join("")+"</div>"+
+  '<div><div class="eyebrow">Indicative pay, India</div>'+t.pay.map(p=>'<div class="pay"><span>'+esc(p[0])+'</span><span class="num">'+esc(p[1])+"</span></div>").join("")+'<div class="eyebrow" style="margin-top:14px">Who hires</div><div class="chips" style="margin-top:6px">'+t.emp.map(e=>'<span class="chip">'+esc(e)+"</span>").join("")+"</div></div></div>"+
+  '<div class="src"><span>Sources:</span>'+t.src.map(k=>'<a href="'+SRC[k].url+'" target="_blank" rel="noopener noreferrer">'+esc(SRC[k].label)+"</a>").join("")+"</div>"+
+  '<p class="rs" style="margin-top:8px">Pay figures come from career guides and CFA Institute surveys. Several guides are written by exam-prep providers, so treat the numbers as ranges and check live postings before you negotiate.</p></section>'+
+  '<section class="panel"><div class="head" style="margin-bottom:6px"><h2 style="margin:0">My certification plan</h2><button class="btn small" data-add="certs">Add certification</button></div>'+
+  (plan.length?plan.map(c=>'<div class="plan"><button class="ct" data-open="certs:'+esc(c.id)+'"><b>'+esc(c.name)+"</b>"+(c.notes&&!c.sample?"<span>"+esc(c.notes)+"</span>":"")+"</button>"+certBadge(c.status)+'<span class="rs num">'+(c.target?shortDate(c.target):"No date")+"</span></div>").join(""):'<p class="empty">No certifications planned yet. Use "Add to my plan" on any credential above.</p>')+"</section>";
+}
+function viewNetwork(){
+  const cs=data("contacts").slice().sort((a,b)=>(a.followUp||"9999").localeCompare(b.followUp||"9999"));
+  const tally={};
+  cs.forEach(c=>(c.certs||"").split(/[,;/]+/).map(s=>s.trim().toUpperCase()).filter(Boolean).forEach(k=>tally[k]=(tally[k]||0)+1));
+  const rows=Object.entries(tally).sort((a,b)=>b[1]-a[1]).slice(0,8);
+  const mx=Math.max(1,...rows.map(r=>r[1]));
+  const stMap={"To contact":"","Messaged":"info","Replied":"good","Call done":"good","Referred":"good"};
+  return head("Network","People you have found and when to follow up. Log what you read on their profiles, then look for patterns.",'<button class="btn primary" data-add="contacts">Add contact</button>')+
+  '<div class="two"><section class="panel"><h2>Contacts</h2>'+
+  (cs.length?cs.map(c=>'<div class="contact"><button class="ct" data-open="contacts:'+esc(c.id)+'"><b>'+esc(c.name)+"</b><span>"+esc([c.title,c.company].filter(Boolean).join(" at "))+"</span></button>"+
+    '<span class="rs">'+esc(c.source||"")+'</span><span class="badge '+(stMap[c.status]||"")+'">'+esc(c.status||"To contact")+"</span><span>"+(c.followUp?dueBadge(c.followUp):"")+"</span>"+
+    ((c.certs||"").trim()?'<div class="chips">'+c.certs.split(/[,;/]+/).map(s=>s.trim()).filter(Boolean).map(s=>'<span class="chip">'+esc(s)+"</span>").join("")+"</div>":"")+"</div>").join(""):'<p class="empty">No contacts yet.</p>')+"</section>"+
+  '<section class="panel"><h2>Certifications across your contacts</h2>'+
+  (rows.length?rows.map(r=>'<div class="frow"><span>'+esc(r[0])+'</span><span class="ftrack"><i style="width:'+Math.round(r[1]/mx*100)+'%;--c:var(--accent)"></i></span><span class="num">'+r[1]+"</span></div>").join("")+'<p class="rs" style="margin-top:10px">Counted from '+cs.length+" contact"+(cs.length===1?"":"s")+" you logged by hand. Around 25 to 30 profiles gives a usable pattern.</p>":'<p class="empty">Add the certifications you see on each profile and the counts appear here.</p>')+"</section></div>";
+}
+function viewFinder(){
+  const f=UI.finder;
+  return head("Jobs & people","Pick your criteria, open current job listings, and find people to speak to.")+
+  '<div class="finder"><section class="panel"><h2>Who are you looking for?</h2><div class="form">'+
+  '<label class="f">Role<select id="fq-role">'+ROLE_PRESETS.map(r=>'<option value="'+r.id+'"'+(r.id===f.role?" selected":"")+">"+r.name+"</option>").join("")+"</select></label>"+
+  '<label class="f">Industry<select id="fq-ind">'+Object.entries(INDUSTRIES).map(([k,v])=>'<option value="'+k+'"'+(k===f.ind?" selected":"")+">"+esc(v[0])+"</option>").join("")+"</select></label>"+
+  '<label class="f">Extra job titles<input type="text" id="fq-custom" placeholder="Comma separated" value="'+esc(f.custom)+'"></label>'+
+  '<fieldset><legend>Certifications</legend><div class="checks">'+Object.keys(CERT_TERMS).map(c=>'<label><input type="checkbox" class="fq-cert" value="'+c+'"'+(f.certs.includes(c)?" checked":"")+"> "+c+"</label>").join("")+"</div></fieldset>"+
+  '<fieldset><legend>Match</legend><div class="checks"><label><input type="radio" name="fq-mode" value="any"'+(f.mode==="any"?" checked":"")+'> Any selected</label><label><input type="radio" name="fq-mode" value="all"'+(f.mode==="all"?" checked":"")+'> All selected</label></div></fieldset>'+
+  '<label class="f">Location<input type="text" id="fq-loc" value="'+esc(f.loc)+'"></label>'+
+  '<label class="f">Companies<input type="text" id="fq-co" placeholder="HDFC, ICICI, Kotak Mahindra" value="'+esc(f.co)+'"></label>'+
+  '<label class="f wide">Leave out (optional)<input type="text" id="fq-ex" placeholder="student, intern" value="'+esc(f.ex)+'"></label>'+
+  '<fieldset><div class="checks"><label><input type="checkbox" id="fq-lockw"'+(f.locKw?" checked":"")+"> Also put the location in the keywords</label></div></fieldset>"+
+  "</div></section>"+
+  '<div style="display:flex;flex-direction:column;gap:14px;min-width:0"><section class="panel"><h2>Open jobs for these choices</h2><p class="rs" style="margin-bottom:8px">Each button opens the live listings on that site, using your role, industry and location.</p>'+
+  '<div class="form"><label class="f">Posted within<select id="fq-days">'+[["1","24 hours"],["7","7 days"],["30","30 days"]].map(o=>'<option value="'+o[0]+'"'+(o[0]===f.days?" selected":"")+">"+o[1]+"</option>").join("")+'</select></label>'+
+  '<fieldset><div class="checks"><label><input type="checkbox" id="fq-certjobs"'+(f.certJobs?" checked":"")+'> Include my certifications</label></div></fieldset></div>'+
+  '<div class="tools" style="margin-top:10px">'+[["li","LinkedIn Jobs"],["nk","Naukri"],["in","Indeed"],["gj","Google"]].map((x,i)=>'<a class="btn'+(i?"":" primary")+'" id="fj-'+x[0]+'" target="_blank" rel="noopener noreferrer" href="#">'+x[1]+'</a>').join("")+
+  '<button class="btn" data-add="jobs">Save a job to my board</button></div></section>'+
+  '<section class="panel"><h2>People query</h2><textarea id="fq-out" class="query" readonly aria-label="Generated query"></textarea>'+
+  '<div class="tools" style="margin-top:10px"><button class="btn primary" data-copy>Copy query</button><a class="btn" id="fq-li" target="_blank" rel="noopener noreferrer" href="#">Search on LinkedIn</a><a class="btn" id="fq-g" target="_blank" rel="noopener noreferrer" href="#">Search on Google</a></div></section>'+
+  '<section class="panel"><h2>Simple version</h2><p class="rs" style="margin-bottom:8px">Start here. If this returns people, add one condition at a time from the full query until the results thin out. If a long query returns nothing, shorten it first.</p><textarea id="fq-simple" class="query" style="min-height:64px" readonly aria-label="Simple query"></textarea>'+
+  '<div class="tools" style="margin-top:10px"><button class="btn primary" data-copy="fq-simple">Copy simple query</button><a class="btn" id="fq-li2" target="_blank" rel="noopener noreferrer" href="#">Search on LinkedIn</a></div></section>'+
+  '<section class="panel"><h2>After the results load</h2><ol class="steps" id="fq-steps"></ol></section></div></div>';
+}
+const VIEWS={overview:viewOverview,pipeline:viewPipeline,certifications:viewCerts,network:viewNetwork,finder:viewFinder};
+
+/* ---------- finder logic ---------- */
+function readFinder(){
+  const f=UI.finder;
+  f.role=$("#fq-role").value;f.custom=$("#fq-custom").value;
+  f.certs=$$(".fq-cert:checked").map(x=>x.value);
+  f.mode=($("input[name=fq-mode]:checked")||{value:"any"}).value;
+  f.loc=$("#fq-loc").value;f.co=$("#fq-co").value;f.ex=$("#fq-ex").value;f.locKw=$("#fq-lockw").checked;
+  f.ind=$("#fq-ind").value;f.days=$("#fq-days").value;f.certJobs=$("#fq-certjobs").checked;
+}
+const split=s=>String(s||"").split(",").map(x=>x.trim()).filter(Boolean);
+const quote=s=>'"'+s.replace(/"/g,"")+'"';
+const group=(arr,op)=>arr.length>1?"("+arr.join(" "+op+" ")+")":arr[0]||"";
+function buildQuery(f){
+  const preset=ROLE_PRESETS.find(r=>r.id===f.role)||ROLE_PRESETS[0];
+  const titles=preset.titles.slice(0,2).concat(split(f.custom)).map(quote);
+  const parts=[];
+  if(titles.length)parts.push(group(titles,"OR"));
+  if(f.certs.length){
+    if(f.mode==="all")parts.push(f.certs.map(c=>CERT_TERMS[c][0]).join(" AND "));
+    else parts.push(group(f.certs.map(c=>CERT_TERMS[c][0]),"OR"));
+  }
+  const ind=INDUSTRIES[f.ind][1][0];
+  if(ind)parts.push(quote(ind));
+  const cos=split(f.co).map(c=>/\s/.test(c)?quote(c):c);
+  if(cos.length)parts.push(group(cos,"OR"));
+  if(f.locKw&&f.loc.trim())parts.push(/\s/.test(f.loc.trim())?quote(f.loc.trim()):f.loc.trim());
+  let q=parts.filter(Boolean).join(" AND ");
+  const ex=split(f.ex).map(c=>/\s/.test(c)?quote(c):c);
+  if(ex.length)q+=(q?" ":"")+"NOT "+group(ex,"OR");
+  return q;
+}
+function updateFinder(){
+  readFinder();
+  const f=UI.finder,q=buildQuery(f);
+  $("#fq-out").value=q;
+  $("#fq-li").href="https://www.linkedin.com/search/results/people/?keywords="+encodeURIComponent(q)+"&origin=GLOBAL_SEARCH_HEADER";
+  $("#fq-g").href="https://www.google.com/search?q="+encodeURIComponent("site:linkedin.com/in "+q);
+  const preset=ROLE_PRESETS.find(r=>r.id===f.role)||ROLE_PRESETS[0];
+  const t1=preset.titles[0]||split(f.custom)[0]||"";
+  const c1=f.certs.length?CERT_TERMS[f.certs[0]][0]:"";
+  const i1=INDUSTRIES[f.ind][1][0];
+  const sq=[t1?quote(t1):"",c1,i1?quote(i1):""].filter(Boolean).join(" AND ");
+  $("#fq-simple").value=sq;
+  $("#fq-li2").href="https://www.linkedin.com/search/results/people/?keywords="+encodeURIComponent(sq)+"&origin=GLOBAL_SEARCH_HEADER";
+  const loc=f.loc.trim(),iw=INDUSTRIES[f.ind][1],titles=preset.titles.concat(split(f.custom));
+  const cw=f.certJobs?f.certs:[];
+  const lk=[group(titles.map(quote),"OR"),group(iw.map(quote),"OR"),group(cw.map(quote),"OR"),group(split(f.co).map(quote),"OR")].filter(Boolean).join(" AND ")||"Finance";
+  const plain=[t1||"Finance",iw[0]||"",cw[0]||""].filter(Boolean).join(" ");
+  const E=encodeURIComponent,slug=plain.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"");
+  $("#fj-li").href="https://www.linkedin.com/jobs/search/?keywords="+E(lk)+"&location="+E(loc)+"&f_TPR=r"+(Number(f.days)*86400);
+  $("#fj-nk").href="https://www.naukri.com/"+slug+"-jobs?k="+E(plain)+"&l="+E(loc)+"&jobAge="+f.days;
+  $("#fj-in").href="https://in.indeed.com/jobs?q="+E(plain)+"&l="+E(loc)+"&fromage="+f.days;
+  $("#fj-gj").href="https://www.google.com/search?q="+E(plain+" jobs"+(loc?" in "+loc:""));
+  const steps=[];
+  steps.push("<b>Locations:</b> <span>"+esc(f.loc.trim()||"set the city you want")+"</span>");
+  if(split(f.co).length)steps.push("<b>Current company:</b> <span>"+esc(split(f.co).join(", "))+"</span>");
+  steps.push("<b>Industry:</b> <span>"+esc(f.ind?INDUSTRIES[f.ind][0]:"Financial Services, Investment Banking or Capital Markets")+"</span>");
+  steps.push("<b>Past company:</b> <span>try a Big 4 firm to find people who switched into industry</span>");
+  steps.push("<b>Read the profile:</b> <span>check Licenses &amp; Certifications for the order and dates, then compare with the job changes under Experience</span>");
+  steps.push("<b>Log it:</b> <span>add each person you review to <a href=\"#network\">Network</a>. Open profiles by hand at a normal pace.</span>");
+  $("#fq-steps").innerHTML=steps.map(s=>"<li>"+s+"</li>").join("");
+}
+
+function parseJob(t){
+  const lines=t.split(/\n/).map(x=>x.trim()).filter(Boolean);
+  const after=re=>{for(let i=0;i<lines.length;i++){const m=lines[i].match(re);if(m)return (m[1]||"").trim()||lines[i+1]||""}return ""};
+  const o={},extra=[];
+  o.role=after(/^(?:job title|position|role|designation)\s*(?:[:\-–]\s*(.*))?$/i)||lines.find(l=>l.length<80&&/\b(manager|analyst|associate|executive|officer|controller|head|lead|consultant|accountant|director|intern)\b/i.test(l))||"";
+  o.company=after(/^(?:company(?: name)?|employer|organi[sz]ation)\s*(?:[:\-–]\s*(.*))?$/i)||(t.match(/^About (?!the\b|us\b|this\b|you\b)([A-Z][\w&. ]{1,40})$/m)||[])[1]||"";
+  o.location=after(/^(?:job )?location\s*(?:[:\-–]\s*(.*))?$/i)||(t.match(/\b(Mumbai|Navi Mumbai|Thane|Pune|Bengaluru|Bangalore|Delhi|Gurugram|Gurgaon|Noida|Hyderabad|Chennai|Kolkata|Ahmedabad|GIFT City|Remote)\b/i)||[])[0]||"";
+  const pay=t.match(/(?:₹|\bINR|\bRs\.?)?\s*(\d+(?:\.\d+)?)\s*(?:(?:-|–|to)\s*(?:₹|INR|Rs\.?)?\s*(\d+(?:\.\d+)?))?\s*(?:LPA\b|lakhs?\b|lacs?\b)/i);
+  if(pay){o.package=pay[2]||pay[1];extra.push("Salary: "+pay[0].trim())}
+  o.certs=[["CA",/\bCA\b|Chartered Accountant/],["CFA",/\bCFA\b|Chartered Financial Analyst/],["FRM",/\bFRM\b|Financial Risk Manager/],["CMA",/\bCMA\b|Cost (?:and )?Management Accountant/],["ACCA",/\bACCA\b/],["CPA",/\bCPA\b/],["CS",/\bCompany Secretary\b/],["MBA",/\bMBA\b/]].filter(c=>c[1].test(t)).map(c=>c[0]).join(", ");
+  const name=after(/^(?:contact person|contact|recruiter|hr contact|hr|posted by|hiring manager|meet the hiring team)\s*(?:[:\-–]\s*(.*))?$/i);
+  const mail=(t.match(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/)||[])[0],ph=(t.match(/(?:\+91[\s-]?)?\b[6-9]\d{4}[\s-]?\d{5}\b/)||[])[0];
+  o.contact=[name,mail,ph].filter(Boolean).join(", ");
+  const q=after(/^(?:qualifications?|education(?:al qualification)?)\s*(?:[:\-–]\s*(.*))?$/i);if(q)extra.push("Qualification: "+q);
+  const ex=t.match(/\d+\s*(?:(?:-|–|to)\s*\d+\s*)?\+?\s*(?:years?|yrs?)(?: of)?(?: \w+)? experience|experience\s*[:\-–]\s*[^\n]+/i);if(ex)extra.push("Experience: "+ex[0].replace(/^experience\s*[:\-–]\s*/i,""));
+  o.notes=extra.join("\n");
+  return o;
+}
+function fillFromText(){
+  const o=parseJob($("#ed-paste").value),done=[];
+  for(const k in o){const el=$("#ed-"+k);if(el&&o[k]&&!el.value.trim()){el.value=o[k];done.push(k)}}
+  $("#ed-found").textContent=done.length?"Filled "+done.length+" boxes. Check them before saving; empty ones weren’t found in the text.":"Nothing new found. Paste the full job text, or type the details in.";
+}
+
+/* ---------- editor dialog ---------- */
+const STAGE_OPTS=STAGES.map(s=>[s.id,s.name]);
+const FIELDS={
+  jobs:{label:"application",f:[
+    {k:"company",l:"Company",req:1},{k:"role",l:"Role",req:1},
+    {k:"location",l:"Location"},{k:"stage",l:"Stage",t:"select",o:STAGE_OPTS},
+    {k:"package",l:"Package (LPA)",t:"number",step:"0.5"},{k:"link",l:"Posting link (https)",t:"url"},
+    {k:"certs",l:"Certifications asked for",ph:"CFA, FRM",wide:1},
+    {k:"contact",l:"Contact person, email or phone",wide:1},
+    {k:"nextStep",l:"Next step"},{k:"nextDate",l:"Next step date",t:"date"},
+    {k:"notes",l:"Notes",t:"textarea",wide:1}],
+    def:{stage:"wishlist"}},
+  contacts:{label:"contact",f:[
+    {k:"name",l:"Name",req:1},{k:"title",l:"Job title"},
+    {k:"company",l:"Company"},{k:"certs",l:"Certifications on profile",ph:"CFA, FRM"},
+    {k:"source",l:"How you found them",t:"select",o:["LinkedIn search","Alumni","Referral","Event","Other"].map(x=>[x,x])},
+    {k:"status",l:"Status",t:"select",o:["To contact","Messaged","Replied","Call done","Referred"].map(x=>[x,x])},
+    {k:"followUp",l:"Follow-up date",t:"date"},
+    {k:"notes",l:"Notes",t:"textarea",wide:1}],
+    def:{source:"LinkedIn search",status:"To contact"}},
+  certs:{label:"certification",f:[
+    {k:"name",l:"Certification",req:1,list:1},
+    {k:"status",l:"Status",t:"select",o:["Planning","Studying","Exam booked","Passed"].map(x=>[x,x])},
+    {k:"target",l:"Target exam date",t:"date"},
+    {k:"notes",l:"Notes",t:"textarea",wide:1}],
+    def:{status:"Planning"}}
+};
+let ED=null;
+function openEditor(kind,id,preset){
+  const item=id?data(kind).find(x=>x.id===id):null;
+  const def=FIELDS[kind];
+  ED={kind,id:item&&!item.sample?item.id:null,base:item&&!item.sample?item:null};
+  const v=Object.assign({},def.def,preset||{},item||{});
+  const body=def.f.map(f=>{
+    const id="ed-"+f.k,val=v[f.k]==null?"":v[f.k];
+    let ctl;
+    if(f.t==="select")ctl='<select id="'+id+'">'+f.o.map(o=>'<option value="'+esc(o[0])+'"'+(o[0]===val?" selected":"")+">"+esc(o[1])+"</option>").join("")+"</select>";
+    else if(f.t==="textarea")ctl='<textarea id="'+id+'">'+esc(val)+"</textarea>";
+    else ctl='<input id="'+id+'" type="'+(f.t||"text")+'"'+(f.step?' step="'+f.step+'" min="0"':"")+(f.ph?' placeholder="'+esc(f.ph)+'"':"")+(f.list?' list="ed-list"':"")+' value="'+esc(val)+'">';
+    return '<label class="f'+(f.wide?" wide":"")+'">'+f.l+(f.req?" *":"")+ctl+"</label>";
+  }).join("");
+  $("#dlg").innerHTML='<form class="dlg" id="ed-form" novalidate><header><h2 id="dlg-title">'+(ED.id?"Edit ":"New ")+def.label+'</h2><span class="rs">'+(item&&item.sample?"Sample entry. Saving creates your own copy.":"")+'</span></header><div class="body">'+(kind==="jobs"?'<label class="f">Paste the job description here<textarea id="ed-paste"></textarea></label><p style="margin:8px 0 14px"><button type="button" class="btn small" data-fill>Fill details</button> <span class="rs" id="ed-found" role="status"></span></p>':"")+'<div class="form">'+body+
+    (kind==="certs"?'<datalist id="ed-list">'+CERT_NAMES.map(n=>'<option value="'+esc(n)+'">').join("")+"</datalist>":"")+
+    '</div><p class="err" id="ed-err" role="alert"></p></div><footer><span>'+(ED.id?'<button type="button" class="btn danger" data-del>Delete</button>':"")+'</span><span class="tools"><button type="button" class="btn" data-close>Cancel</button><button type="submit" class="btn primary">Save</button></span></footer></form>';
+  $("#dlg").showModal();
+  const first=$("#ed-"+def.f[0].k);if(first)first.focus();
+}
+async function submitEditor(){
+  const def=FIELDS[ED.kind],out={};
+  for(const f of def.f){
+    let v=$("#ed-"+f.k).value.trim();
+    if(f.req&&!v){$("#ed-err").textContent=f.l+" is required.";$("#ed-"+f.k).focus();return}
+    if(f.t==="number")v=v===""?"":Number(v);
+    if(f.t==="url"&&v&&!safeUrl(v)){$("#ed-err").textContent="The link must start with https://";$("#ed-"+f.k).focus();return}
+    out[f.k]=v;
+  }
+  const rec=Object.assign({},ED.base||{},out,{id:ED.id||newId(),updatedAt:Date.now()});
+  try{
+    if(S.sampleMode)await Store.setMeta({samplesCleared:true});
+    await Store.save(ED.kind,rec);
+    $("#dlg").close();toast("Saved");
+  }catch(e){$("#ed-err").textContent="Could not save. Check your connection and try again."}
+}
+async function deleteEditor(){
+  try{await Store.remove(ED.kind,ED.id);$("#dlg").close();toast("Deleted")}
+  catch(e){$("#ed-err").textContent="Could not delete. Try again."}
+}
+async function moveJob(id,stage){
+  const j=S.jobs.find(x=>x.id===id);if(!j||j.stage===stage)return;
+  try{await Store.save("jobs",Object.assign({},j,{stage,updatedAt:Date.now()}));toast("Moved to "+STAGES.find(s=>s.id===stage).name)}
+  catch(e){toast("Could not move the card. Try again.");render(true)}
+}
+
+/* ---------- events ---------- */
+document.addEventListener("click",async e=>{
+  const t=e.target;
+  const open=t.closest("[data-open]");
+  if(open&&open.closest("#main")){const p=open.dataset.open.split(":");openEditor(p[0],p.slice(1).join(":"));return}
+  const add=t.closest("[data-add]");if(add){openEditor(add.dataset.add);return}
+  const ac=t.closest("[data-addcert]");if(ac){openEditor("certs",null,{name:ac.dataset.addcert});return}
+  const tr=t.closest("[data-track]");if(tr){UI.track=tr.dataset.track;render(true);return}
+  if(t.closest("[data-clear]")){try{await Store.setMeta({samplesCleared:true});toast("Samples cleared")}catch(x){toast("Could not clear. Try again.")}return}
+  if(t.closest("[data-fill]")){fillFromText();return}
+  if(t.closest("[data-close]")){$("#dlg").close();return}
+  if(t.closest("[data-del]")){deleteEditor();return}
+  if(t.closest("[data-copy]")){
+    const ta=$("#"+(t.closest("[data-copy]").dataset.copy||"fq-out"));
+    try{await navigator.clipboard.writeText(ta.value);toast("Query copied")}
+    catch(x){ta.focus();ta.select();toast("Press Ctrl+C or Cmd+C to copy the selected query")}
+    return;
+  }
+  if(t===$("#dlg"))$("#dlg").close();
+});
+document.addEventListener("submit",e=>{if(e.target.id==="ed-form"){e.preventDefault();submitEditor()}});
+document.addEventListener("change",e=>{
+  const mv=e.target.closest("[data-move]");if(mv)moveJob(mv.dataset.move,mv.value);
+});
+document.addEventListener("input",e=>{
+  if(e.target.id==="pl-q"){UI.q=e.target.value;$("#board").innerHTML=boardHTML()}
+  else if(route()==="finder"&&e.target.closest("#main"))updateFinder();
+});
+document.addEventListener("change",e=>{if(route()==="finder"&&e.target.closest("#main"))updateFinder()});
+/* drag and drop between stages */
+document.addEventListener("dragstart",e=>{
+  const c=e.target.closest&&e.target.closest(".card[draggable=true]");if(!c)return;
+  e.dataTransfer.setData("text/plain",c.dataset.id);e.dataTransfer.effectAllowed="move";
+});
+document.addEventListener("dragover",e=>{const c=e.target.closest&&e.target.closest("[data-col]");if(!c)return;e.preventDefault();$$(".col.over").forEach(x=>x!==c&&x.classList.remove("over"));c.classList.add("over")});
+document.addEventListener("dragleave",e=>{const c=e.target.closest&&e.target.closest("[data-col]");if(c&&!c.contains(e.relatedTarget))c.classList.remove("over")});
+document.addEventListener("drop",e=>{
+  const c=e.target.closest&&e.target.closest("[data-col]");if(!c)return;
+  e.preventDefault();c.classList.remove("over");
+  const id=e.dataTransfer.getData("text/plain");if(id)moveJob(id,c.dataset.col);
+});
+
+/* ---------- start ---------- */
+render(true);
+Store.init();
+</script>
+
+</body></html>
